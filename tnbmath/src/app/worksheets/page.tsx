@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 interface Tag {
   id: string;
@@ -72,13 +73,24 @@ export default function WorksheetsPage() {
       fetch("/api/tags?subject=math"),
       fetch("/api/classes"),
     ]);
-    setWorksheets((await wRes.json()).worksheets || []);
+    const wsList: WorksheetRow[] = (await wRes.json()).worksheets || [];
+    const classList: ClassRow[] = (await cRes.json()).classes || [];
+    setWorksheets(wsList);
     setMathTags((await tRes.json()).tags || []);
-    setClasses((await cRes.json()).classes || []);
+    setClasses(classList);
     setLoading(false);
+    // 학습지 만들기 화면의 "반에 숙제로 내기"로 오면(?assign=학습지id) 바로 숙제 내기 창을 연다
+    const assignId = new URLSearchParams(window.location.search).get("assign");
+    const target = assignId ? wsList.find((w) => w.id === assignId) : undefined;
+    if (target) {
+      openAssign(target, classList);
+      window.history.replaceState(null, "", "/worksheets");
+    }
   }
   useEffect(() => {
     load();
+    // 처음 한 번만 불러온다(load는 매번 새로 만들어지는 함수라 의존성에 넣지 않는다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function genRows() {
@@ -184,13 +196,13 @@ export default function WorksheetsPage() {
     await load();
   }
 
-  function openAssign(ws: WorksheetRow) {
-    if (classes.length === 0) {
+  function openAssign(ws: WorksheetRow, classList: ClassRow[] = classes) {
+    if (classList.length === 0) {
       alert("먼저 반을 만들어 주세요.");
       return;
     }
     setAssignTarget(ws);
-    const first = classes[0]?.id ?? "";
+    const first = classList[0]?.id ?? "";
     setAssignClassId(first);
     setAssignDue("");
     loadClassStudents(first);
@@ -283,17 +295,75 @@ export default function WorksheetsPage() {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-gray-900">수학 문제지</h2>
-        <p className="text-sm text-gray-500 mt-1">
-          문제지 링크와 정답키를 등록하면 학생 앱에서 풀고 자동 채점됩니다. 정답지를 업로드하면
-          AI가 문항별 정답을 자동 인식하고, 배점은 균등분배(100점 만점) 또는 직접 입력할 수 있어요.
-        </p>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="mr-auto">
+          <h2 className="text-2xl font-bold text-gray-900">학습지</h2>
+          <p className="text-sm text-gray-500 mt-1">
+            문제은행에서 문제를 골라 학습지를 만들고, 인쇄하거나 반에 숙제로 냅니다.
+          </p>
+        </div>
+        <Link
+          href="/worksheets/new"
+          className="px-4 py-2 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
+        >
+          + 학습지 만들기
+        </Link>
+      </div>
+
+      {/* 목록 */}
+      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
+        <div className="p-4 border-b border-gray-100 font-semibold text-gray-800">
+          만든 학습지 {loading ? "" : `(${worksheets.length})`}
+        </div>
+        {loading ? (
+          <div className="p-8 text-center text-gray-400">불러오는 중...</div>
+        ) : worksheets.length === 0 ? (
+          <div className="p-8 text-center text-gray-400">아직 학습지가 없어요. &quot;+ 학습지 만들기&quot;로 시작하세요.</div>
+        ) : (
+          <ul className="divide-y divide-gray-100">
+            {worksheets.map((ws) => (
+              <li key={ws.id} className="p-4 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium text-gray-800 truncate">{ws.title}</p>
+                  <p className="text-xs text-gray-400">
+                    {ws.grade} · {ws._count.items}문항
+                    {ws.fileUrl ? " · 파일 링크 있음" : " · 파일 없음"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    href={`/worksheets/${ws.id}/print`}
+                    className="text-sm px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50"
+                  >
+                    인쇄
+                  </Link>
+                  <button
+                    onClick={() => openAssign(ws)}
+                    className="text-sm px-3 py-1.5 bg-[#245B3E] text-white rounded-lg"
+                  >
+                    숙제로 내기
+                  </button>
+                  <button
+                    onClick={() => remove(ws)}
+                    className="text-xs text-red-400 hover:text-red-600"
+                  >
+                    삭제
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* 생성 폼 */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
-        <h3 className="font-semibold text-gray-800">새 문제지 등록</h3>
+      <details className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
+        <summary className="font-semibold text-gray-800 cursor-pointer">
+          외부 문제지 등록 (문제지 파일 링크 + 정답키)
+        </summary>
+        <p className="text-sm text-gray-500">
+          문제은행에 없는 문제지도 정답키만 넣으면 학생 앱에서 답을 고르고 자동 채점돼요. 정답지 사진을 올리면 AI가 정답을 읽어요.
+        </p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <input
             value={title}
@@ -452,47 +522,7 @@ export default function WorksheetsPage() {
             </button>
           </div>
         )}
-      </div>
-
-      {/* 목록 */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div className="p-4 border-b border-gray-100 font-semibold text-gray-800">
-          등록된 문제지 {loading ? "" : `(${worksheets.length})`}
-        </div>
-        {loading ? (
-          <div className="p-8 text-center text-gray-400">불러오는 중...</div>
-        ) : worksheets.length === 0 ? (
-          <div className="p-8 text-center text-gray-400">등록된 문제지가 없습니다.</div>
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {worksheets.map((ws) => (
-              <li key={ws.id} className="p-4 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-medium text-gray-800 truncate">{ws.title}</p>
-                  <p className="text-xs text-gray-400">
-                    {ws.grade} · {ws._count.items}문항
-                    {ws.fileUrl ? " · 파일 링크 있음" : " · 파일 없음"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => openAssign(ws)}
-                    className="text-sm px-3 py-1.5 bg-[#245B3E] text-white rounded-lg"
-                  >
-                    반 배정
-                  </button>
-                  <button
-                    onClick={() => remove(ws)}
-                    className="text-xs text-red-400 hover:text-red-600"
-                  >
-                    삭제
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      </details>
 
       {/* 반 배정(과제 할당) 모달 — 반 + 개인 복수 선택 */}
       {assignTarget && (

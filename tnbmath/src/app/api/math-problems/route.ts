@@ -9,6 +9,14 @@ export async function GET(request: NextRequest) {
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
 
   const sp = new URL(request.url).searchParams;
+
+  // ids=a,b,c: 고른 문제들을 그 순서대로(학습지 구성 화면에서 이어 오기)
+  const idList = (sp.get("ids") ?? "").split(",").filter(Boolean).slice(0, 200);
+  if (idList.length > 0) {
+    const rows = await prisma.mathProblem.findMany({ where: { id: { in: idList } } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return NextResponse.json({ problems: idList.map((id) => byId.get(id)).filter(Boolean) });
+  }
   const where: {
     grade?: string;
     unit?: string;

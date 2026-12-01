@@ -7,7 +7,6 @@ import FigureCropper from "@/components/math/FigureCropper";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
 import { cropToJpeg, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
-import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
 
 interface MathProblem {
@@ -132,9 +131,7 @@ export default function MathBankPage() {
 
   // 선택(학습지 만들기) — 필터를 바꿔도·새로고침해도 유지, 선택한 순서 = 학습지 순서
   const [selected, setSelected] = useState<string[]>([]);
-  const [selectedInfo, setSelectedInfo] = useState<Record<string, MathProblem>>({});
   const [showOriginal, setShowOriginal] = useState<Record<string, boolean>>({});
-  const [makingSheet, setMakingSheet] = useState(false);
   const [cropping, setCropping] = useState<MathProblem | null>(null);
   const [editing, setEditing] = useState<MathProblem | null>(null);
 
@@ -164,7 +161,6 @@ export default function MathBankPage() {
     const d = await (await fetch(`/api/math-problems?${sp}`)).json();
     const list: MathProblem[] = d.problems || [];
     setProblems(list);
-    setSelectedInfo((prev) => ({ ...prev, ...Object.fromEntries(list.map((p) => [p.id, p])) }));
     setFacets(d.facets || { grades: [], units: [], sources: [] });
     setLoading(false);
   }
@@ -727,7 +723,8 @@ export default function MathBankPage() {
               {bulkDeleting ? "삭제 중..." : `선택한 ${selected.length}개 삭제`}
             </button>
             <button
-              onClick={() => setMakingSheet(true)}
+              // 고른 문제(순서 그대로)는 이 컴퓨터에 저장돼 있어 구성 화면이 이어 받는다
+              onClick={() => router.push("/worksheets/new?from=bank")}
               className="ml-auto px-4 py-2 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800"
             >
               학습지 만들기
@@ -748,185 +745,6 @@ export default function MathBankPage() {
           onSaved={load}
         />
       )}
-
-      {makingSheet && (
-        <MakeWorksheet
-          ids={selected}
-          info={selectedInfo}
-          defaultGrade={fGrade || uploadGrade}
-          defaultTitle={`${fSource || source || "수학"} 학습지`}
-          onReorder={setSelected}
-          onClose={() => setMakingSheet(false)}
-          onCreated={(worksheetId) => {
-            setSelected([]);
-            router.push(`/worksheets/${worksheetId}/print`);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-// 학습지 만들기 창: 제목·학년, 순서 바꾸기, 빠진 정답 채우기
-function MakeWorksheet({
-  ids,
-  info,
-  defaultGrade,
-  defaultTitle,
-  onReorder,
-  onClose,
-  onCreated,
-}: {
-  ids: string[];
-  info: Record<string, MathProblem>;
-  defaultGrade: string;
-  defaultTitle: string;
-  onReorder: (ids: string[]) => void;
-  onClose: () => void;
-  onCreated: (worksheetId: string) => void;
-}) {
-  const [title, setTitle] = useState(defaultTitle);
-  const [grade, setGrade] = useState(defaultGrade);
-  const [answers, setAnswers] = useState<Record<string, string>>(() =>
-    // 객관식은 선지 번호(①~⑤)로 맞춰 보여 준다(채점 형식과 같게)
-    Object.fromEntries(
-      ids.map((id) => {
-        const p = info[id];
-        const latex = p?.problemLatex ?? "";
-        return [id, p?.answer ? answerFromStoredValue(p.answer, detectChoicesCount(latex), latex) : ""];
-      })
-    )
-  );
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  const missing = ids.filter((id) => !(answers[id] ?? "").trim());
-  const unknown = ids.filter((id) => !info[id]);
-
-  function move(i: number, d: -1 | 1) {
-    const j = i + d;
-    if (j < 0 || j >= ids.length) return;
-    const next = ids.slice();
-    [next[i], next[j]] = [next[j], next[i]];
-    onReorder(next);
-  }
-
-  async function create() {
-    setError("");
-    if (!title.trim()) return setError("학습지 제목을 입력해 주세요.");
-    if (missing.length > 0) return setError(`정답이 비어 있는 문제가 ${missing.length}개 있어요. 채워 주세요(채점에 필요).`);
-    setSaving(true);
-    try {
-      const res = await fetch("/api/worksheets/from-bank", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: title.trim(),
-          grade: grade || undefined,
-          items: ids.map((id) => ({ mathProblemId: id, answer: answers[id].trim() })),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "학습지를 만들지 못했어요.");
-      onCreated(data.worksheet.id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "오류가 발생했어요.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4" onClick={onClose}>
-      <div
-        className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label="학습지 만들기"
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg font-bold text-gray-800">학습지 만들기 · {ids.length}문제</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 text-xl" aria-label="닫기">
-            ✕
-          </button>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <input
-            id="ws-title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="학습지 제목"
-            className="col-span-2 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-          />
-          <select id="ws-grade" value={grade} onChange={(e) => setGrade(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-            <option value="">학년 없음</option>
-            {GRADES.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        </div>
-        <p className="text-xs text-gray-500">
-          채점에 쓰일 정답을 확인·입력해 주세요(빨간 칸은 비어 있음). 객관식은 선지 번호로 적어요(3 → ③).
-        </p>
-        {unknown.length > 0 && (
-          <p className="text-xs text-amber-700">
-            선택한 문제 중 {unknown.length}개는 지금 목록에 없어 미리보기가 없어요(필터를 풀면 보여요). 그대로 만들 수 있어요.
-          </p>
-        )}
-        <ol className="space-y-2">
-          {ids.map((id, i) => {
-            const p = info[id];
-            const empty = !(answers[id] ?? "").trim();
-            return (
-              <li key={id} className="flex items-start gap-2 border border-gray-100 rounded-lg p-2">
-                <span className="w-7 text-sm font-bold text-gray-700 pt-1">{i + 1}.</span>
-                <div className="flex-1 min-w-0 text-xs text-gray-700 line-clamp-2">
-                  {p ? <MathText text={p.problemLatex.slice(0, 160)} /> : <span className="text-gray-400">(미리보기 없음)</span>}
-                </div>
-                {(() => {
-                  // 객관식이면 저장될 선지 번호를 바로 보여 준다(“3” → ③)
-                  const latex = p?.problemLatex ?? "";
-                  const cc = detectChoicesCount(latex);
-                  const v = (answers[id] ?? "").trim();
-                  const shown = cc && v ? normalizeAnswer(v, cc) : "";
-                  return shown && shown !== v ? <span className="text-xs text-emerald-700 pt-1">→ {shown}</span> : null;
-                })()}
-                <input
-                  id={`ws-ans-${id}`}
-                  value={answers[id] ?? ""}
-                  onChange={(e) => setAnswers((a) => ({ ...a, [id]: e.target.value }))}
-                  placeholder="정답"
-                  aria-label={`${i + 1}번 정답`}
-                  className={`w-20 border rounded px-2 py-1 text-xs ${empty ? "border-red-400 bg-red-50" : "border-gray-300"}`}
-                />
-                <div className="flex flex-col">
-                  <button onClick={() => move(i, -1)} disabled={i === 0} className="text-xs px-1 disabled:opacity-30" aria-label="위로">
-                    ▲
-                  </button>
-                  <button onClick={() => move(i, 1)} disabled={i === ids.length - 1} className="text-xs px-1 disabled:opacity-30" aria-label="아래로">
-                    ▼
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-          <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600">
-            닫기
-          </button>
-          <button
-            onClick={create}
-            disabled={saving}
-            className="px-4 py-2 text-sm rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
-          >
-            {saving ? "만드는 중..." : "만들고 인쇄 화면으로"}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
