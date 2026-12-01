@@ -57,16 +57,47 @@ TNBMath를 실제로 쓰려면 원장님 계정으로 아래 서비스를 만들
 
 ## 5. Vercel (주소 만들기)
 
-프로젝트를 두 개 만들고, 각각 **Root Directory**를 다르게 정합니다. 올리는 방법(GitHub에 올리면 자동 반영 / 배포 명령으로 직접)은 원장님과 정한 뒤 이 칸에 적습니다. 인수인계서는 "배포 명령으로만"을 규칙으로 두고 있습니다.
+**배포 방식(2026-12-01 원장님 결정): GitHub에 올리면 Vercel이 자동으로 반영합니다.** 인수인계서의 "배포 명령으로만" 규칙을 대신합니다. 대신 아래 두 안전장치로 "점검을 통과한 코드만 운영에 나간다"를 지킵니다.
+
+### 5-1. 프로젝트 두 개 만들기
+
+**먼저 할 일:** 지금 `main`에는 영어 앱을 복사한 첫 코드만 있습니다. Vercel을 연결하면 `main`을 바로 배포하므로, 연결하기 **전에** `문제은행` → `main` Pull request를 합쳐 주세요(Claude에게 "main에 합칠 PR 만들어 줘"라고 하시면 됩니다).
+
+Vercel에서 **Add New → Project → GitHub 저장소 `TNBEDU` 가져오기**를 두 번 합니다.
 
 | 프로젝트 | Root Directory | 넣을 환경 변수 |
 |---|---|---|
 | `tnbmath` (선생님용) | `tnbmath` | 1~4의 값 모두: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` |
 | `tnbmath-student` (학생용) | `tnbmath-student` | `VITE_API_BASE` = 선생님용 앱 주소(예: `https://tnbmath.vercel.app`) |
 
-- 환경 변수는 **Production**에 넣습니다.
-- 두 주소가 정해지면 Claude에게 알려 주세요. `scripts/deploy.mjs`의 운영 주소 칸에 넣습니다. 그 전에는 배포 스크립트가 일부러 멈춰 있습니다.
+- 환경 변수는 **Production에만** 넣습니다. Preview·Development에는 넣지 마세요(테스트 코드가 운영 DB를 건드리지 않게).
+- 각 프로젝트 **Settings → Git → Production Branch**가 `main`인지 확인합니다.
+- `main`이 아닌 브랜치(예: `문제은행`)에 올라온 코드는 Vercel이 빌드하지 않고 건너뜁니다(`vercel.json`의 `ignoreCommand`). 배포 목록에 "Canceled by Ignored Build Step"으로 보이면 정상입니다.
 - 매일 자동 작업(마감 알림 오전 9시 UTC, 백업 한국 시간 새벽 3시)은 `vercel.json`에 들어 있어 따로 설정할 필요가 없습니다.
+- 두 주소가 정해지면 Claude에게 알려 주세요. 학생 앱의 `VITE_API_BASE`가 맞는지 함께 확인합니다.
+
+### 5-2. 안전장치 ① GitHub: 점검을 통과해야 main에 합칠 수 있게
+
+코드를 올릴 때마다 GitHub가 자동 점검(타입 검사·테스트·빌드)을 돌립니다(`.github/workflows/ci.yml`, 저장소 **Actions** 탭에서 결과 확인).
+
+1. GitHub 저장소 **Settings → Branches → Add branch ruleset**(또는 Branch protection rule)
+2. 대상 브랜치: `main`
+3. 켤 것: **Require a pull request before merging**, **Require status checks to pass** → `admin (typecheck + test)`, `student (typecheck + build)` 두 개를 고릅니다. (점검이 한 번 이상 돈 뒤에 목록에 나타납니다.)
+
+### 5-3. 안전장치 ② Vercel: 점검이 통과한 뒤에만 운영 주소에 반영
+
+1. 각 Vercel 프로젝트 **Settings → Build and Deployment → Deployment Checks**
+2. GitHub 점검 `admin (typecheck + test)`, `student (typecheck + build)`를 추가합니다.
+3. Vercel이 제공하는 기본 점검 중 **lint는 켜지 마세요.** 영어 앱에서 넘어온 화면 몇 곳에 lint 경고가 있어 배포가 막힙니다(typecheck는 켜도 됩니다).
+
+## 업데이트가 운영에 나가는 흐름
+
+1. Claude가 `문제은행` 브랜치에 작업을 올립니다. → GitHub 자동 점검이 돕니다.
+2. 원장님이 확인한 단계만 GitHub에서 **Pull request(`문제은행` → `main`)**를 만들고, 점검이 초록색이면 **Merge**를 누릅니다. (Claude에게 "PR 만들어 줘"라고 하셔도 됩니다.)
+3. `main`이 바뀌면 Vercel이 자동으로 빌드하고, 점검 통과 후 운영 주소에 반영합니다.
+4. 문제가 생기면 Vercel 프로젝트 **Deployments**에서 이전 배포를 골라 **Instant Rollback**으로 바로 되돌립니다. (되돌린 뒤에는 새 배포가 자동으로 나가지 않으니, 고친 뒤 Promote를 눌러 다시 켭니다.)
+
+운영 DB의 구조를 바꾸는 단계는 3번 전에 Claude가 백업 → 추가만 하는 SQL 실행 순서로 먼저 준비하고, 원장님 확인을 받습니다(인수인계서 4장 규칙 그대로).
 
 ## 6. 첫 운영 점검표
 
