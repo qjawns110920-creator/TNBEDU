@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import MathText from "@/components/MathText";
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
+import { SOURCE_TYPES } from "@/lib/content-policy";
 
 export interface EditableMathProblem {
   id: string;
   source: string | null;
+  sourceType?: string | null;
   grade: string | null;
   unit: string | null;
   difficulty: string | null;
@@ -37,6 +39,7 @@ export default function MathProblemEditor({
   const [grade, setGrade] = useState(problem.grade ?? "");
   const [difficulty, setDifficulty] = useState(problem.difficulty ?? "");
   const [source, setSource] = useState(problem.source ?? "");
+  const [sourceType, setSourceType] = useState(problem.sourceType ?? "");
   const [answer, setAnswer] = useState(problem.answer ?? "");
   const [solution, setSolution] = useState(problem.solution ?? "");
   const [typeCode, setTypeCode] = useState(problem.typeCode ?? "");
@@ -59,7 +62,7 @@ export default function MathProblemEditor({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         // 빈 칸은 ""로 보내 지운다(서버가 빈 문자열을 null로 저장)
-        body: JSON.stringify({ problemLatex: latex, unit, grade, difficulty, source, answer, solution, typeCode }),
+        body: JSON.stringify({ problemLatex: latex, unit, grade, difficulty, source, sourceType, answer, solution, typeCode }),
       });
       if (!res.ok) throw new Error((await res.json()).error || "저장 실패");
       onSaved();
@@ -127,6 +130,17 @@ export default function MathProblemEditor({
               <label className="block">
                 <span className="text-xs text-gray-500">출처</span>
                 <input id="mp-source" value={source} onChange={(e) => setSource(e.target.value)} className={`${input} mt-1`} />
+              </label>
+              <label className="block">
+                <span className="text-xs text-gray-500">출처 종류</span>
+                <select id="mp-source-type" value={sourceType} onChange={(e) => setSourceType(e.target.value)} className={`${input} mt-1`}>
+                  <option value="">없음</option>
+                  {SOURCE_TYPES.map((k) => (
+                    <option key={k} value={k}>
+                      {k === "교재" ? "교재 (학생 앱 비공개)" : k}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="block">
                 <span className="text-xs text-gray-500">학년</span>

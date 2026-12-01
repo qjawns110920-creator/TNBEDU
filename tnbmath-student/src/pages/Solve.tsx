@@ -243,7 +243,11 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                   {it.number}
                 </span>
                 <div className="text-sm text-gray-800 leading-relaxed min-w-0 flex-1">
-                  {it.problemLatex ? <MathText text={it.problemLatex} /> : <span className="text-gray-400">(문제 본문 없음)</span>}
+                  {it.problemLatex ? (
+                    <MathText text={it.problemLatex} />
+                  ) : (
+                    <span className="text-gray-400">{it.paperOnly ? "종이 학습지의 같은 번호 문제를 풀고 답을 고르세요" : "(문제 본문 없음)"}</span>
+                  )}
                 </div>
               </div>
               {it.figure && <img src={it.figure} alt={`${it.number}번 그림`} className="max-w-full mx-auto rounded-lg" />}

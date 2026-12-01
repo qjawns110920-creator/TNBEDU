@@ -8,6 +8,7 @@ import MathProblemEditor from "@/components/math/MathProblemEditor";
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
 import { cropToJpeg, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
+import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
 
 interface MathProblem {
   id: string;
@@ -54,6 +55,25 @@ interface Draft {
   crop: EncodedImage | null;
   figure: EncodedImage | null;
   checked: boolean;
+  duplicate?: { id: string; label: string; similarity: number } | null; // 이미 은행에 있는 같은 문제
+}
+
+// 확인 목록 문제 중 이미 은행에 있는 것을 찾는다. 검사가 실패해도 올리기는 계속한다.
+async function findDuplicates(
+  source: string,
+  drafts: { key: string; problemLatex: string }[]
+): Promise<Record<string, { id: string; label: string; similarity: number }>> {
+  try {
+    const res = await fetch("/api/math-problems/duplicates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: source || undefined, items: drafts.map((d) => ({ key: d.key, problemLatex: d.problemLatex })) }),
+    });
+    if (!res.ok) return {};
+    return (await res.json()).matches ?? {};
+  } catch {
+    return {};
+  }
 }
 
 const GRADES = ["초1", "초2", "초3", "초4", "초5", "초6", "중1", "중2", "중3", "고1", "고2", "고3"];
@@ -104,6 +124,7 @@ export default function MathBankPage() {
   const [fUnit, setFUnit] = useState("");
   const [fSource, setFSource] = useState("");
   const [fDiff, setFDiff] = useState("");
+  const [fKind, setFKind] = useState(""); // 출처 종류: 기출·교재·자작
   // 유형코드표에서 "문제 보기"로 오면 ?type= 으로 그 유형을 거른다
   const [fType, setFType] = useState("");
   const types = useMathTypes();
@@ -137,6 +158,7 @@ export default function MathBankPage() {
     if (fUnit) sp.set("unit", fUnit);
     if (fSource) sp.set("source", fSource);
     if (fDiff) sp.set("difficulty", fDiff);
+    if (fKind) sp.set("sourceType", fKind);
     if (fType) sp.set("type", fType);
     if (q.trim()) sp.set("q", q.trim());
     const d = await (await fetch(`/api/math-problems?${sp}`)).json();
@@ -149,7 +171,7 @@ export default function MathBankPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fGrade, fUnit, fSource, fDiff, fType]);
+  }, [fGrade, fUnit, fSource, fDiff, fKind, fType]);
 
   // 쪽마다: 쪽 이미지 인식 → 문항 영역·그림을 잘라 "확인 목록"에 담는다(아직 저장 안 함).
   // 선생님이 확인 목록에서 고른 문항만 은행에 저장한다. 인식이 실패한 쪽은 건너뛰고 끝에 알려 준다.
@@ -184,7 +206,7 @@ export default function MathBankPage() {
           const r = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(r.error || "인식 실패");
           const list = (r.problems ?? []) as ExtractedProblem[];
-          const drafts: Draft[] = list.map((p, i) => ({
+          const found0: Draft[] = list.map((p, i) => ({
             key: `${Date.now()}-${page}-${i}`,
             ...meta,
             page,
@@ -199,6 +221,9 @@ export default function MathBankPage() {
             figure: p.figureBox ? cropToJpeg(canvas, p.figureBox, 0.02) : null,
             checked: true,
           }));
+          // 이미 은행에 있는 문제는 경고를 달고 처음부터 고르지 않은 상태로 둔다
+          const dups = await findDuplicates(meta.source, found0);
+          const drafts = found0.map((d) => (dups[d.key] ? { ...d, duplicate: dups[d.key], checked: false } : d));
           found += drafts.length;
           setDrafts((d) => [...d, ...drafts]);
         } catch (e) {
@@ -360,7 +385,7 @@ export default function MathBankPage() {
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm"
           >
             <option value="기출">기출</option>
-            <option value="교재">교재</option>
+            <option value="교재">교재 (학생 앱 비공개)</option>
             <option value="자작">자작</option>
           </select>
           <select
@@ -492,6 +517,14 @@ export default function MathBankPage() {
                   </span>
                   {d.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.unit}</span>}
                   {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{d.difficulty}</span>}
+                  {d.duplicate && (
+                    <span
+                      className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200"
+                      title="문제은행에 이미 같은 문제가 있어 저장할 문제에서 빼 두었어요. 그래도 저장하려면 체크하세요."
+                    >
+                      이미 있는 문제: {d.duplicate.label}
+                    </span>
+                  )}
                   {d.crop && (
                     <button
                       onClick={() => setDraftOriginal((s) => ({ ...s, [d.key]: !s[d.key] }))}
@@ -534,6 +567,10 @@ export default function MathBankPage() {
         <select value={fUnit} onChange={(e) => setFUnit(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs">
           <option value="">단원 전체</option>
           {facets.units.map((u) => <option key={u} value={u}>{u}</option>)}
+        </select>
+        <select value={fKind} onChange={(e) => setFKind(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs">
+          <option value="">출처 종류 전체</option>
+          {SOURCE_TYPES.map((k) => <option key={k} value={k}>{k}</option>)}
         </select>
         <select value={fSource} onChange={(e) => setFSource(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs">
           <option value="">출처 전체</option>
@@ -595,6 +632,14 @@ export default function MathBankPage() {
                       </span>
                     )}
                     {p.source && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
+                    {hiddenFromStudents(p.sourceType) && (
+                      <span
+                        className="px-1.5 py-0.5 rounded bg-gray-800 text-white"
+                        title="시판 교재 문제라 학생 앱에는 본문·그림이 보이지 않아요. 학생은 종이로 풀고 답만 입력해요."
+                      >
+                        학생 앱 비공개
+                      </span>
+                    )}
                     {p.grade && <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">{p.grade}</span>}
                     {p.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
                     {p.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{p.difficulty}</span>}

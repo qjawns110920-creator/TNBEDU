@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getStudentFromRequest } from "@/lib/student-auth";
 import { stripFigurePlaceholder } from "@/lib/math-worksheet";
+import { hiddenFromStudents } from "@/lib/content-policy";
 
 // 학생 오답노트 목록 (기본: 미완료만, ?all=1 이면 전체)
 export async function GET(request: NextRequest) {
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   const problems = problemIds.length
     ? await prisma.mathProblem.findMany({
         where: { id: { in: problemIds } },
-        select: { id: true, problemLatex: true, figureImageId: true, solution: true },
+        select: { id: true, problemLatex: true, figureImageId: true, solution: true, sourceType: true },
       })
     : [];
   const itemMap = new Map(items.map((it) => [it.id, it]));
@@ -40,7 +41,9 @@ export async function GET(request: NextRequest) {
 
   const result = notes.map((n) => {
     const it = itemMap.get(n.answer.refId);
-    const p = it?.mathProblemId ? problemMap.get(it.mathProblemId) : undefined;
+    const found = it?.mathProblemId ? problemMap.get(it.mathProblemId) : undefined;
+    // 교재 문제는 본문·풀이를 보내지 않고 "학습지 이름 n번"으로만 보여 준다
+    const p = found && !hiddenFromStudents(found.sourceType) ? found : undefined;
     // 문제 본문이 없는 학습지(외부 문제지 파일)는 "학습지 이름 n번"으로 보여 준다
     const text = p
       ? p.figureImageId

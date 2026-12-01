@@ -155,7 +155,8 @@ export interface WorksheetSolveItem {
   points: number;
   choicesCount: number | null; // 객관식이면 선지 수, 주관식이면 null
   problemLatex?: string | null; // 문제은행으로 만든 학습지면 문제 본문(수식 $...$)
-  figure?: string | null; // 그림(data URL)
+  figure?: string | null; // 그림(임시 주소 또는 data URL)
+  paperOnly?: boolean; // 교재 문제: 본문 없이 번호만(종이로 풀고 답만 입력)
 }
 
 export interface AssessmentResponse {

@@ -229,12 +229,15 @@ model MathProblem {
   cropImageId   String? // 문제 영역을 잘라낸 이미지(MathImage) — 인식 확인용
   figureImageId String? // 그림·그래프·표만 잘라낸 이미지(MathImage) — 학습지 인쇄용
   typeCode      String? // 유형코드표(src/data/math-types.json)의 유형 코드, 예 M1-1-01-07
+  dupKey        String? // 중복 검사용 비교 글자(src/lib/math-duplicate.ts의 duplicateKey)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   @@index([grade])
   @@index([unit])
   @@index([typeCode])
+  @@index([dupKey])
+  @@index([source])
 }
 
 model Video {
@@ -392,14 +395,15 @@ model TeacherComment {
   @@index([studentId])
 }
 
-// 수학 문제 그림(잘라낸 이미지)을 DB에 직접 저장 — 외부 저장소 없이 앱이 바로 제공
+// 수학 문제 그림(잘라낸 이미지). 운영은 파일 저장소(R2)에 두고, 이 표에는 파일 이름과 크기만 남긴다
 model MathImage {
-  id        String   @id @default(cuid())
-  mime      String
-  data      Bytes
-  width     Int?
-  height    Int?
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  mime       String
+  data       Bytes?   // 파일 저장소(R2)가 없을 때(로컬 개발)만 그림 바이트를 여기에 둔다
+  storageKey String?  // R2에 둔 그림의 파일 이름(key). 운영에서는 항상 R2에 둔다
+  width      Int?
+  height     Int?
+  createdAt  DateTime @default(now())
 }
 
 // AI 호출 기록(비용 확인용) — 토큰 수만 저장하고 금액은 화면에서 단가로 계산
