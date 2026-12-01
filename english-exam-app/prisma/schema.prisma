@@ -1,0 +1,715 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Question {
+  id           String   @id @default(cuid())
+  examType     String   // "suneung" | "naesin" | "toeic" | "toefl" | "custom"
+  questionType String   // "18_purpose" | "29_grammar" 등
+  number       Int?     // 문항 번호
+  points       Int      @default(2)
+
+  passage     String   // 지문 (영어)
+  question    String   // 발문
+  choices     String   // JSON: [{label:"①", text:"...", isCorrect:false}, ...]
+  answer      String   // 정답
+  explanation String?  // 해설
+
+  difficulty  String   @default("medium") // "easy" | "medium" | "hard"
+  tags        String?  // JSON: ["빈칸추론", "인과관계"]
+  source      String?  // 출처
+  aiGenerated Boolean  @default(false)
+
+  // 독립 풀이 검수(AI가 정답을 모른 채 풀어 보고 출제 정답과 비교)
+  verifyStatus String?   // "ok" | "suspect" | "error" — null이면 미검수
+  verifyNote   String?   // 의심·오류 사유
+  verifiedAt   DateTime?
+
+  // 장문 세트(41~42, 43~45번): 함께 만든 문항끼리 같은 값. 시험지에 지문 한 번 + 연속 번호로 넣는다
+  setId       String?
+
+  passageId   String?  // 원본 지문(Passage) 연결 — 지문 기반 출제일 때
+  passageRef  Passage? @relation(fields: [passageId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  examItems   ExamItem[]
+  questionTags QuestionTag[]
+
+  @@index([passageId])
+  @@index([setId])
+}
+
+model Exam {
+  id           String   @id @default(cuid())
+  title        String   // "2학기 중간고사 영어"
+  examType     String   // "suneung" | "naesin" 등
+  grade        String?  // 트리용 학년 (고1 등)
+  source       String?  // 트리용 지문 출처 (교과서/올림포스/모의고사 등)
+  description  String?
+  totalPoints  Int      @default(100)
+  timeLimit    Int?     // 분 단위
+
+  headerInfo   String?  // JSON: {school, grade, date, teacher}
+  instructions String?  // 시험 안내문
+
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  items        ExamItem[]
+  assessments  Assessment[]
+}
+
+model ExamItem {
+  id           String   @id @default(cuid())
+  examId       String
+  questionId   String
+  orderNum     Int
+  customPoints Int?
+
+  exam     Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id])
+
+  @@unique([examId, orderNum])
+  @@index([questionId]) // 문제 목록의 출제 이력 조회용
+}
+
+model Passage {
+  id          String   @id @default(cuid())
+  textbook    String   // 교과서명: "능률 영어I", "YBM 영어II" 등
+  grade       String   // 학년: "고1", "고2", "고3"
+  lesson      String   // 과/단원: "Lesson 3", "Unit 5"
+  title       String?  // 지문 제목 (선택)
+  content     String   // 지문 본문 (영어)
+  wordCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  questions   Question[]
+}
+
+model Template {
+  id        String   @id @default(cuid())
+  name      String   // "수능 영어 모의고사"
+  examType  String
+  structure String   // JSON: [{questionType:"18_purpose", count:1, points:2}, ...]
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String
+  role         String   @default("teacher") // "admin" | "teacher" | "student"
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  studentProfile StudentProfile?
+  taughtClasses  Class[]         @relation("ClassTeacher")
+}
+
+// 관리자가 등록하는 AI 출제 지시문 (system prompt 보강)
+// scope: "global" | "examType" | "questionType"
+//   - global: 모든 출제에 적용
+//   - examType: scopeKey 가 "suneung" / "naesin" 등
+//   - questionType: scopeKey 가 "naesin_vocab" 등 문제 코드
+model PromptDirective {
+  id          String   @id @default(cuid())
+  title       String
+  body        String
+  scope       String
+  scopeKey    String?
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([scope, scopeKey, enabled])
+}
+
+// ─── 교재 (Textbook) ───
+model Textbook {
+  id             String   @id @default(cuid())
+  title          String
+  subtitle       String?
+  description    String?
+
+  coverTemplate  String   @default("classic")  // "classic" | "block" | "badge"
+  pageTemplate   String   @default("default")  // 내지 템플릿 키
+  themeColor     String   @default("#4FC3F7")
+  brandText      String   @default("T&BEDU")
+  logoText       String   @default("T")
+
+  settings       String?  // JSON: 세부 커스터마이징 (폰트, 여백, 헤더 문구 등)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  chapters       Chapter[]
+}
+
+model Chapter {
+  id          String   @id @default(cuid())
+  textbookId  String
+  orderNum    Int
+  title       String
+
+  textbook    Textbook       @relation(fields: [textbookId], references: [id], onDelete: Cascade)
+  pages       TextbookPage[]
+
+  @@index([textbookId])
+}
+
+model TextbookPage {
+  id          String   @id @default(cuid())
+  chapterId   String
+  orderNum    Int
+  title       String?
+
+  chapter     Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  blocks      Block[]
+
+  @@index([chapterId])
+}
+
+model Block {
+  id          String   @id @default(cuid())
+  pageId      String
+  orderNum    Int
+  type        String   // "TEXT" | "HEADING" | "IMAGE" | "TABLE" | "QUESTION"
+  data        String   // JSON payload (타입별 스키마 상이)
+
+  page        TextbookPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([pageId])
+}
+
+// ─── 학생 학습 플랫폼: 계정·조직 (P1) ───
+
+model Center {
+  id        String   @id @default(cuid())
+  name      String   @unique // "청명" | "서천"
+  createdAt DateTime @default(now())
+
+  students  StudentProfile[]
+  classes   Class[]
+}
+
+model StudentProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  name        String
+  grade       String   // "고1" | "고2" | "고3" 등
+  status      String   @default("guest") // "enrolled"(재원생) | "guest"(비재원생)
+  phone       String?
+  parentPhone String?
+  centerId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  center          Center?               @relation(fields: [centerId], references: [id], onDelete: SetNull)
+  enrollments     Enrollment[]
+  submissions     Submission[]
+  achievements    AchievementSnapshot[]
+  teacherComments TeacherComment[]
+  wrongNotes      WrongNote[]
+  watchProgress   WatchProgress[]
+  vocabProgress   VocabProgress[]
+
+  @@index([centerId])
+  @@index([status])
+}
+
+// 학년도 (2026학년도 등). 반·이력을 학년도로 분리해 진급 롤오버를 깔끔하게.
+model AcademicTerm {
+  id        String   @id @default(cuid())
+  name      String   // "2026학년도"
+  year      Int      // 2026
+  isCurrent Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  classes   Class[]
+}
+
+model Class {
+  id        String   @id @default(cuid())
+  centerId  String
+  termId    String?  // 소속 학년도 (없으면 미분류)
+  name      String   // "고2 심화 A"
+  grade     String
+  subject   String   @default("both") // "english" | "math" | "both"
+  code      String   @unique // 반 코드 (재원생 등록용)
+  teacherId String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  center      Center        @relation(fields: [centerId], references: [id], onDelete: Cascade)
+  term        AcademicTerm? @relation(fields: [termId], references: [id], onDelete: SetNull)
+  teacher     User?         @relation("ClassTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  enrollments Enrollment[]
+  assignments Assignment[]
+  videoAssignments VideoAssignment[]
+  vocabAssignments VocabAssignment[]
+
+  @@index([centerId])
+  @@index([code])
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  studentId String   // StudentProfile.id
+  classId   String
+  status    String   @default("active") // "active" | "left"
+  joinedAt  DateTime @default(now())
+
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class     Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, classId])
+  @@index([classId])
+}
+
+// ─── 문항 태그 (P2): 능력영역/단원/개념 → 취약점 분석 근거 ───
+
+model Tag {
+  id        String   @id @default(cuid())
+  subject   String   // "english" | "math"
+  kind      String   @default("영역") // "영역" | "단원" | "개념"
+  name      String
+  parentId  String?  // 계층(대분류>소분류) 대비
+  createdAt DateTime @default(now())
+
+  parent           Tag?               @relation("TagHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children         Tag[]              @relation("TagHierarchy")
+  questionTags     QuestionTag[]
+  worksheetItemTags WorksheetItemTag[]
+
+  @@unique([subject, kind, name])
+  @@index([subject])
+}
+
+model QuestionTag {
+  questionId String
+  tagId      String
+
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, tagId])
+  @@index([tagId])
+}
+
+// ─── 배정·제출·채점 (P3) ───
+
+// 영어(Exam) / 수학(Worksheet, P5)을 공통으로 배정·채점하기 위한 추상화
+model Assessment {
+  id          String   @id @default(cuid())
+  subject     String   // "english" | "math"
+  type        String   // "exam" | "worksheet"
+  title       String
+  examId      String?
+  worksheetId String?  // P5(수학)에서 사용
+  createdAt   DateTime @default(now())
+
+  exam        Exam?      @relation(fields: [examId], references: [id], onDelete: SetNull)
+  worksheet   Worksheet? @relation(fields: [worksheetId], references: [id], onDelete: SetNull)
+  assignments Assignment[]
+
+  @@index([examId])
+  @@index([worksheetId])
+}
+
+// 반에 문제지를 배정 (마감 포함)
+model Assignment {
+  id           String    @id @default(cuid())
+  classId      String
+  assessmentId String
+  title        String
+  studentIds   String?   // JSON 배열(StudentProfile.id). null/빈값=반 전체, 값 있으면 지정 학생만
+  assignedAt   DateTime  @default(now())
+  dueAt        DateTime?
+  active       Boolean   @default(true)
+
+  class        Class       @relation(fields: [classId], references: [id], onDelete: Cascade)
+  assessment   Assessment  @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  submissions  Submission[]
+
+  @@index([classId])
+  @@index([assessmentId])
+}
+
+// 학생의 1회 응시(제출)
+model Submission {
+  id           String    @id @default(cuid())
+  studentId    String    // StudentProfile.id
+  assignmentId String
+  startedAt    DateTime  @default(now())
+  submittedAt  DateTime?
+  status       String    @default("in_progress") // in_progress | submitted | graded
+  score        Int       @default(0)
+  totalPoints  Int       @default(0)
+  correctCount Int       @default(0)
+  itemCount    Int       @default(0)
+
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assignment   Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  answers      Answer[]
+
+  @@index([studentId])
+  @@index([assignmentId])
+}
+
+// ─── 알림 (P8) ───
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String   // 수신자 User.id
+  type      String   // "new_video" | "new_assignment" | "result" | "due" | "notice"
+  title     String
+  body      String?
+  linkUrl   String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([userId, read])
+}
+
+// 웹 푸시 구독 (P8-2)
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ─── 영상 (P6) : 영어·수학 공통 ───
+
+// 수학 문제 은행: 업로드한 문제를 비전으로 수집해 DB화 (출처/기출 포함).
+model MathProblem {
+  id           String   @id @default(cuid())
+  source       String?  // 출처 (예: "2024 9월 모평 30번", "쎈 수1 123번")
+  sourceType   String?  // "기출" | "교재" | "자작"
+  grade        String?  // 고1~고3 등
+  unit         String?  // 단원/테마
+  difficulty   String?  // 하|중|상|킬러
+  number       Int?     // 원본 내 문항 번호
+  problemLatex String   // 문제 본문(LaTeX/텍스트)
+  answer       String?  // 정답
+  answerLatex  String?
+  solution     String?  // 풀이/해설
+  imageUrl     String?  // 원본 이미지(R2 key, 그래프·도형 보존)
+  templateCode String?  // 쌍둥이 템플릿(SymPy, P3)
+  hasTemplate  Boolean  @default(false)
+  sourcePage    Int?    // 원본 PDF 쪽 번호
+  cropImageId   String? // 문제 영역을 잘라낸 이미지(MathImage) — 인식 확인용
+  figureImageId String? // 그림·그래프·표만 잘라낸 이미지(MathImage) — 학습지 인쇄용
+  typeCode      String? // 유형코드표(src/data/math-types.json)의 유형 코드, 예 M1-1-01-07
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([grade])
+  @@index([unit])
+  @@index([typeCode])
+}
+
+model Video {
+  id          String   @id @default(cuid())
+  subject     String   @default("english") // "english" | "math" | "etc"
+  grade       String?  // "중1"~"고3" 등 (없으면 전체)
+  source      String?  // 지문 출처 (교과서/올림포스/모의고사 등, 영어)
+  title       String
+  description String?
+  provider    String   @default("url") // "url" | "cloudflare" | "mux" | "vimeo"
+  url         String   // 재생 URL(HLS .m3u8 또는 mp4) 또는 playbackId
+  durationSec Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  assignments   VideoAssignment[]
+  watchProgress WatchProgress[]
+}
+
+model VideoAssignment {
+  id        String   @id @default(cuid())
+  videoId   String
+  classId   String
+  createdAt DateTime @default(now())
+
+  video     Video @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  class     Class @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([videoId, classId])
+  @@index([classId])
+}
+
+model WatchProgress {
+  id          String   @id @default(cuid())
+  studentId   String
+  videoId     String
+  positionSec Int      @default(0) // 마지막 시청 위치
+  percent     Int      @default(0) // 0~100
+  completed   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  video       Video          @relation(fields: [videoId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, videoId])
+  @@index([videoId])
+}
+
+// ─── 수학 외부 문제지 (P5) ───
+
+// 업로드한 문제지(이미지/PDF) + 정답키. 문제 본문은 파일로 보고, 학생은 답만 마킹.
+model Worksheet {
+  id        String   @id @default(cuid())
+  subject   String   @default("math")
+  title     String
+  source    String?  // 출처
+  grade     String?
+  fileUrl   String?  // 문제지 이미지/PDF URL
+  itemCount Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items       WorksheetItem[]
+  assessments Assessment[]
+}
+
+model WorksheetItem {
+  id           String @id @default(cuid())
+  worksheetId  String
+  number       Int    // 문항 번호
+  answer       String // 정답키 (예: "③" 또는 "42")
+  points       Int    @default(1)
+  choicesCount Int?   // 객관식이면 선지 수(예: 5=①~⑤), 주관식이면 null
+  mathProblemId String? // 문제은행에서 골라 만든 학습지면 원본 MathProblem
+
+  worksheet    Worksheet          @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
+  itemTags     WorksheetItemTag[]
+
+  @@index([worksheetId])
+}
+
+model WorksheetItemTag {
+  itemId String
+  tagId  String
+
+  item   WorksheetItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  tag    Tag           @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, tagId])
+  @@index([tagId])
+}
+
+// 문항별 학생 답 + 정오
+model Answer {
+  id           String   @id @default(cuid())
+  submissionId String
+  refType      String   // "question" | "worksheet_item"
+  refId        String   // Question.id 또는 WorksheetItem.id
+  selected     String   // 학생이 고른 값 (①~⑤ 라벨 또는 텍스트)
+  isCorrect    Boolean  @default(false)
+  points       Int      @default(0)
+  feedback     String?  // 서술형 AI 자동 채점 피드백 (선택형은 null)
+
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  wrongNote    WrongNote?
+
+  @@index([submissionId])
+  @@index([refType, refId]) // 문항별 정답률 집계가 답안 표 전체를 읽지 않게
+}
+
+// 성취도 스냅샷 (제출 채점 시 저장 → 성적 추이/성능)
+model AchievementSnapshot {
+  id           String   @id @default(cuid())
+  studentId    String
+  submissionId String?
+  subject      String   @default("english")
+  overallRate  Int      @default(0) // 0~100
+  byArea       String   // JSON: [{name, rate, correct, total}]
+  createdAt    DateTime @default(now())
+
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+// 오답노트 (오답 채점 시 자동 생성, 학생이 메모/완료 표시)
+model WrongNote {
+  id        String   @id @default(cuid())
+  studentId String
+  answerId  String   @unique
+  note      String?
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answer    Answer         @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+// 교사가 학생의 취약점 분석에 다는 코멘트 (수정 가능)
+model TeacherComment {
+  id           String   @id @default(cuid())
+  teacherId    String   // User.id
+  studentId    String   // StudentProfile.id
+  scope        String   @default("overall") // "overall" | "area" | "submission"
+  tagId        String?  // scope=area 일 때 능력영역 태그
+  submissionId String?  // scope=submission 일 때
+  body         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+// 수학 문제 그림(잘라낸 이미지)을 DB에 직접 저장 — 외부 저장소 없이 앱이 바로 제공
+model MathImage {
+  id        String   @id @default(cuid())
+  mime      String
+  data      Bytes
+  width     Int?
+  height    Int?
+  createdAt DateTime @default(now())
+}
+
+// AI 호출 기록(비용 확인용) — 토큰 수만 저장하고 금액은 화면에서 단가로 계산
+model AiUsage {
+  id               String   @id @default(cuid())
+  kind             String // generate | verify | grade | answerKey | mathExtract
+  model            String
+  inputTokens      Int
+  outputTokens     Int
+  cacheWriteTokens Int      @default(0)
+  cacheReadTokens  Int      @default(0)
+  createdAt        DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// 서버 백그라운드 문항 생성 작업(창을 닫아도 서버가 한 문항씩 이어서 만든다)
+model GenJob {
+  id          String   @id @default(cuid())
+  createdById String
+  title       String // 화면 표시용: "수능 빈칸(문장) 외 3유형 12문항"
+  examType    String
+  settings    String // JSON: {difficulty, topic, passageMode, variations}
+  status      String   @default("running") // running | done | cancelled
+  heartbeatAt DateTime @default(now()) // 마지막으로 처리한 시각(멈춘 작업 다시 깨우기)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items GenJobItem[]
+
+  @@index([createdById, createdAt])
+}
+
+model GenJobItem {
+  id           String    @id @default(cuid())
+  jobId        String
+  order        Int
+  questionType String
+  passageId    String? // 지문에서 출제하면 저장된 지문
+  sourceText   String? // 직접 붙여 넣은 지문
+  status       String    @default("pending") // pending | running | done | failed
+  attempts     Int       @default(0)
+  error        String?
+  questionId   String? // 만들어 저장한 문항
+  startedAt    DateTime?
+
+  job GenJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, status])
+}
+
+// 오답노트 "비슷한 문제 다시 풀기" 기록(맞히면 그 오답은 복습 완료). generated=AI로 새로 만든 문제(하루 한도 계산)
+model PracticeAttempt {
+  id          String    @id @default(cuid())
+  studentId   String    // StudentProfile.id
+  wrongNoteId String
+  questionId  String
+  generated   Boolean   @default(false)
+  selected    String?   // 아직 안 풀었으면 null
+  isCorrect   Boolean?
+  createdAt   DateTime  @default(now())
+  answeredAt  DateTime?
+
+  @@index([studentId, createdAt])
+  @@index([wrongNoteId])
+}
+
+// ───── 단어 학습: 선생님이 만든 단어 세트 → 반에 배정 → 학생 앱에서 카드·뜻 고르기로 외움 ─────
+model VocabSet {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  grade       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  words       VocabWord[]
+  assignments VocabAssignment[]
+}
+
+model VocabWord {
+  id      String  @id @default(cuid())
+  setId   String
+  order   Int // 세트 안 번호(1부터) — 시험지 범위 지정에 쓴다
+  part    Int     @default(1) // 범위(Day·Unit) 번호 — 학생 앱에서 범위별로 외운다
+  word    String
+  meaning String
+  example String?
+
+  set      VocabSet        @relation(fields: [setId], references: [id], onDelete: Cascade)
+  progress VocabProgress[]
+
+  @@index([setId, order])
+}
+
+model VocabAssignment {
+  id        String   @id @default(cuid())
+  setId     String
+  classId   String
+  createdAt DateTime @default(now())
+
+  set   VocabSet @relation(fields: [setId], references: [id], onDelete: Cascade)
+  class Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  @@unique([setId, classId])
+  @@index([classId])
+}
+
+// 학생 × 단어별 학습 기록(맞힘·틀림 횟수, 외웠음 표시)
+model VocabProgress {
+  id        String   @id @default(cuid())
+  studentId String
+  wordId    String
+  setId     String
+  correct   Int      @default(0)
+  wrong     Int      @default(0)
+  known     Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  word    VocabWord      @relation(fields: [wordId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, wordId])
+  @@index([setId, studentId])
+}
