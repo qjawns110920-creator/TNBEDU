@@ -7,7 +7,7 @@ interface Tag {
   subject: string;
   kind: string;
   name: string;
-  _count: { questionTags: number };
+  _count: { worksheetItemTags: number };
 }
 
 const SUBJECT_LABEL: Record<string, string> = { english: "영어", math: "수학" };
@@ -15,11 +15,9 @@ const SUBJECT_LABEL: Record<string, string> = { english: "영어", math: "수학
 export default function TagsPage() {
   const [tags, setTags] = useState<Tag[]>([]);
   const [loading, setLoading] = useState(true);
-  const [assigning, setAssigning] = useState(false);
-  const [msg, setMsg] = useState("");
 
   // 생성 폼
-  const [subject, setSubject] = useState("english");
+  const subject = "math";
   const [kind, setKind] = useState("영역");
   const [name, setName] = useState("");
 
@@ -65,8 +63,8 @@ export default function TagsPage() {
     if (
       !confirm(
         `'${t.name}' 태그를 삭제할까요?${
-          t._count.questionTags > 0
-            ? ` (연결된 문항 ${t._count.questionTags}건의 태그도 해제됩니다)`
+          t._count.worksheetItemTags > 0
+            ? ` (연결된 문항 ${t._count.worksheetItemTags}건의 태그도 해제됩니다)`
             : ""
         }`
       )
@@ -76,22 +74,6 @@ export default function TagsPage() {
     if (res.ok) await load();
   }
 
-  async function autoAssign() {
-    if (!confirm("영어 문항에 유형 기준 능력영역 태그를 자동 배정할까요?")) return;
-    setAssigning(true);
-    setMsg("");
-    const res = await fetch("/api/tags/auto-assign", { method: "POST" });
-    const d = await res.json();
-    setAssigning(false);
-    if (res.ok) {
-      setMsg(
-        `자동 배정 완료: ${d.assigned}건 배정 / ${d.skipped}건 건너뜀 (전체 ${d.total}문항)`
-      );
-      await load();
-    } else {
-      setMsg(d.error || "실패");
-    }
-  }
 
   // subject → kind → tags 그룹화
   const grouped = new Map<string, Map<string, Tag[]>>();
@@ -111,33 +93,13 @@ export default function TagsPage() {
             능력영역·단원·개념 태그를 관리합니다. 취약점 분석의 근거가 됩니다.
           </p>
         </div>
-        <button
-          onClick={autoAssign}
-          disabled={assigning}
-          className="px-4 py-2 bg-purple-600 text-white text-sm rounded-lg hover:bg-purple-700 disabled:opacity-50"
-        >
-          {assigning ? "배정 중..." : "영어 문항 자동 태깅"}
-        </button>
       </div>
 
-      {msg && (
-        <div className="bg-purple-50 border border-purple-200 text-purple-700 text-sm rounded-lg px-4 py-2">
-          {msg}
-        </div>
-      )}
 
       {/* 생성 폼 */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
         <h3 className="font-semibold text-gray-800 mb-3">태그 추가</h3>
         <div className="flex gap-2 flex-wrap">
-          <select
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 text-sm"
-          >
-            <option value="english">영어</option>
-            <option value="math">수학</option>
-          </select>
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value)}
@@ -187,7 +149,7 @@ export default function TagsPage() {
                       >
                         <span className="text-gray-800">{t.name}</span>
                         <span className="text-xs text-gray-400">
-                          {t._count.questionTags}
+                          {t._count.worksheetItemTags}
                         </span>
                         <button
                           onClick={() => renameTag(t)}

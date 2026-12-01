@@ -76,14 +76,20 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
 export const SESSION_COOKIE = COOKIE_NAME;
 
 // 첫 부팅 시 기본 관리자 시드
+// 기본 비밀번호는 로컬 개발에서만 쓴다. 이 비밀번호는 공개된 영어 앱 저장소에도 있으므로
+// 운영에서는 SEED_ADMIN_PASSWORD 환경 변수가 없으면 관리자를 만들지 않는다.
 const DEFAULT_ADMIN_USERNAME = "admin";
-const DEFAULT_ADMIN_PASSWORD = "tnbedu2026!";
+const DEV_ADMIN_PASSWORD = "tnbedu2026!";
 
 export async function ensureSeedAdmin() {
   const count = await prisma.user.count();
   if (count > 0) return;
+  if (process.env.NODE_ENV === "production" && !process.env.SEED_ADMIN_PASSWORD) {
+    console.error("SEED_ADMIN_PASSWORD가 없어 첫 관리자 계정을 만들지 않았습니다.");
+    return;
+  }
   const username = process.env.SEED_ADMIN_USERNAME || DEFAULT_ADMIN_USERNAME;
-  const password = process.env.SEED_ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD;
+  const password = process.env.SEED_ADMIN_PASSWORD || DEV_ADMIN_PASSWORD;
   await prisma.user.create({
     data: {
       username,

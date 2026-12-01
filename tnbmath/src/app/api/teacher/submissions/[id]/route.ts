@@ -1,12 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff, canAccessClass } from "@/lib/api-auth";
-import { correctLabel } from "@/lib/grading";
 import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
-
-function isWritingType(t: string) {
-  return t.startsWith("naesin_writing");
-}
 
 // 제출 1건 로드 (답안 + 과제 문항 메타)
 function loadSubmission(id: string) {
@@ -18,14 +13,6 @@ function loadSubmission(id: string) {
         include: {
           assessment: {
             include: {
-              exam: {
-                include: {
-                  items: {
-                    include: { question: true },
-                    orderBy: { orderNum: "asc" },
-                  },
-                },
-              },
               worksheet: { include: { items: { orderBy: { number: "asc" } } } },
             },
           },
@@ -48,30 +35,14 @@ interface Meta {
 
 function metaByRef(sub: Sub): Map<string, Meta> {
   const map = new Map<string, Meta>();
-  const a = sub.assignment.assessment;
-  if (a.type === "worksheet") {
-    for (const it of a.worksheet?.items ?? []) {
-      map.set(it.id, {
-        label: `${it.number}번`,
-        order: it.number,
-        correct: it.answer,
-        maxPoints: it.points,
-        writing: false,
-      });
-    }
-  } else {
-    for (const item of a.exam?.items ?? []) {
-      const q = item.question;
-      const writing = isWritingType(q.questionType);
-      map.set(q.id, {
-        label: `${item.orderNum}번`,
-        order: item.orderNum,
-        correct: writing ? "" : correctLabel(q) ?? "",
-        maxPoints: item.customPoints ?? q.points,
-        writing,
-        question: q.question,
-      });
-    }
+  for (const it of sub.assignment.assessment.worksheet?.items ?? []) {
+    map.set(it.id, {
+      label: `${it.number}번`,
+      order: it.number,
+      correct: it.answer,
+      maxPoints: it.points,
+      writing: false,
+    });
   }
   return map;
 }
@@ -88,6 +59,9 @@ export async function GET(
   const sub = await loadSubmission(id);
   if (!sub) {
     return NextResponse.json({ error: "제출을 찾을 수 없습니다" }, { status: 404 });
+  }
+  if (!(await canAccessClass(staff, sub.assignment.classId))) {
+    return NextResponse.json({ error: "담당 반이 아닙니다" }, { status: 403 });
   }
   const metas = metaByRef(sub);
   const items = sub.answers
@@ -141,6 +115,9 @@ export async function PATCH(
   const sub = await loadSubmission(id);
   if (!sub) {
     return NextResponse.json({ error: "제출을 찾을 수 없습니다" }, { status: 404 });
+  }
+  if (!(await canAccessClass(staff, sub.assignment.classId))) {
+    return NextResponse.json({ error: "담당 반이 아닙니다" }, { status: 403 });
   }
   const metas = metaByRef(sub);
   const answerById = new Map(sub.answers.map((a) => [a.id, a]));

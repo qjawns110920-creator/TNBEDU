@@ -6,9 +6,8 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/generate-core", () => ({ generateVerifiedQuestion: vi.fn() }));
 
 import { monthOf, monthRange, monthlyRates, reportsToCsv, shiftMonth, type MonthlyReport } from "@/lib/report-format";
-import { kstDayStart, pickUnseen } from "@/lib/practice";
 import ParentReportPDF from "@/components/pdf/ParentReportPDF";
-import { buildToday } from "../../student-app/src/lib/today";
+import { buildToday } from "../../tnbmath-student/src/lib/today";
 import { countPdfPages } from "./fixtures";
 
 describe("오늘 할 일", () => {
@@ -40,18 +39,6 @@ describe("오늘 할 일", () => {
     expect(items.map((i) => i.kind + ":" + i.id)).toEqual(["video:반쯤", "video:안봄", "wrong:wrong"]);
     expect(items[0].sub).toContain("40%");
     expect(items[2].title).toContain("3개");
-  });
-});
-
-describe("비슷한 문제 고르기", () => {
-  it("이미 본 문제는 빼고 고른다", () => {
-    const c = [{ id: "a" }, { id: "b" }, { id: "c" }];
-    expect(pickUnseen(c, new Set(["a", "c"]))?.id).toBe("b");
-    expect(pickUnseen(c, new Set(["a", "b", "c"]))).toBeNull();
-  });
-  it("하루 한도는 한국 시간 0시 기준", () => {
-    // 한국 10/30 08:59 = UTC 10/29 23:59 → 한국 10/30 0시 = UTC 10/29 15:00
-    expect(kstDayStart(new Date("2026-10-29T23:59:00Z")).toISOString()).toBe("2026-10-29T15:00:00.000Z");
   });
 });
 

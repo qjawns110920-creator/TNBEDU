@@ -1,7 +1,6 @@
 // 과제 채점·저장(학생 앱 제출과 선생님의 종이 답 입력이 같은 규칙을 쓴다)
 import { prisma } from "@/lib/db";
-import { correctLabel, isAnswerCorrect } from "@/lib/grading";
-import { gradeWritingAnswer } from "@/lib/claude";
+import { isAnswerCorrect } from "@/lib/grading";
 import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
 
 interface AnswerRow {
@@ -28,11 +27,6 @@ export interface ResultItem {
   explanation: string | null; // 틀린 문항에만 실어 준다(결과 화면에서 바로 복습)
 }
 
-// 서술형(주관식) 유형 판별
-function isWritingType(questionType: string): boolean {
-  return questionType.startsWith("naesin_writing");
-}
-
 export type AssignmentWithItems = NonNullable<
   Awaited<ReturnType<typeof loadAssignment>>
 >;
@@ -43,11 +37,6 @@ export function loadAssignment(assignmentId: string) {
     include: {
       assessment: {
         include: {
-          exam: {
-            include: {
-              items: { include: { question: true }, orderBy: { orderNum: "asc" } },
-            },
-          },
           worksheet: { include: { items: { orderBy: { number: "asc" } } } },
         },
       },
@@ -69,36 +58,18 @@ export interface Meta {
 }
 
 export function buildMetas(assignment: AssignmentWithItems): Meta[] {
-  if (assignment.assessment.type === "worksheet") {
-    const items = assignment.assessment.worksheet?.items ?? [];
-    return items.map((it) => ({
-      refId: it.id,
-      refType: "worksheet_item",
-      label: `${it.number}번`,
-      order: it.number,
-      correct: it.answer,
-      maxPoints: it.points,
-      writing: false,
-      choice: it.choicesCount != null,
-      explanation: null,
-    }));
-  }
-  const items = assignment.assessment.exam?.items ?? [];
-  return items.map((item) => {
-    const q = item.question;
-    const writing = isWritingType(q.questionType);
-    return {
-      refId: q.id,
-      refType: "question",
-      label: `${item.orderNum}번`,
-      order: item.orderNum,
-      correct: writing ? "" : correctLabel(q) ?? "",
-      maxPoints: item.customPoints ?? q.points,
-      writing,
-      choice: !writing,
-      explanation: writing ? null : q.explanation,
-    };
-  });
+  const items = assignment.assessment.worksheet?.items ?? [];
+  return items.map((it) => ({
+    refId: it.id,
+    refType: "worksheet_item",
+    label: `${it.number}번`,
+    order: it.number,
+    correct: it.answer,
+    maxPoints: it.points,
+    writing: false,
+    choice: it.choicesCount != null,
+    explanation: null,
+  }));
 }
 
 // 저장된 채점 결과(제출본)를 문항별 결과로 재구성 (재채점 없이 조회용)
@@ -158,19 +129,13 @@ export function resultPayload(
 }
 
 // 답을 채점해 제출 기록·성취도·오답노트를 남긴다.
-// selectedByRef: 문항 refId → 고른 답, writingPoints: 서술형을 선생님이 직접 매긴 점수(있으면 AI 채점 생략)
+// selectedByRef: 문항 refId → 고른 답
 export async function gradeAndSave(
   assignment: AssignmentWithItems,
   studentId: string,
-  selectedByRef: Map<string, string>,
-  opts: { writingPoints?: Map<string, number> } = {}
+  selectedByRef: Map<string, string>
 ) {
   const metas = buildMetas(assignment);
-
-  // 서술형 AI 채점을 위해 문항 원본 매핑(exam)
-  const questionByRef = new Map(
-    (assignment.assessment.exam?.items ?? []).map((it) => [it.question.id, it.question])
-  );
 
   let score = 0;
   let totalPoints = 0;
@@ -181,44 +146,10 @@ export async function gradeAndSave(
   for (const meta of metas) {
     totalPoints += meta.maxPoints;
     const selected = (selectedByRef.get(meta.refId) ?? "").trim();
-    let isCorrect = false;
-    let points = 0;
-    let feedback: string | null = null;
-
-    const manual = opts.writingPoints?.get(meta.refId);
-    if (meta.writing && manual !== undefined) {
-      // 종이 시험: 선생님이 매긴 점수를 그대로 쓴다(AI 채점 안 함)
-      points = Math.max(0, Math.min(meta.maxPoints, Math.round(manual)));
-      feedback = "선생님 채점";
-      isCorrect = meta.maxPoints > 0 && points >= Math.ceil(meta.maxPoints * 0.6);
-    } else if (meta.writing) {
-      const q = questionByRef.get(meta.refId);
-      if (selected === "") {
-        feedback = "답안이 제출되지 않았습니다.";
-      } else if (q) {
-        try {
-          const graded = await gradeWritingAnswer({
-            question: q.question,
-            passage: q.passage,
-            modelAnswer: q.answer,
-            rubric: q.explanation ?? undefined,
-            studentAnswer: selected,
-            maxPoints: meta.maxPoints,
-          });
-          points = graded.awardedPoints;
-          feedback = graded.feedback;
-        } catch {
-          points = 0;
-          feedback = "자동 채점에 실패했습니다. 담당 선생님의 확인이 필요합니다.";
-        }
-      }
-      // 만점의 60% 이상이면 정답으로 간주(성취도/오답노트 기준)
-      isCorrect = meta.maxPoints > 0 && points >= Math.ceil(meta.maxPoints * 0.6);
-    } else {
-      // 객관식/단답: 문제지 기준 정답 라벨과 정규화 비교
-      isCorrect = isAnswerCorrect(selected, meta.correct);
-      points = isCorrect ? meta.maxPoints : 0;
-    }
+    const feedback: string | null = null;
+    // 정답 라벨과 정규화 비교(①/1/(1) 같은 표기 차이는 같게 본다)
+    const isCorrect = isAnswerCorrect(selected, meta.correct);
+    const points = isCorrect ? meta.maxPoints : 0;
 
     score += points;
     if (isCorrect) correctCount++;

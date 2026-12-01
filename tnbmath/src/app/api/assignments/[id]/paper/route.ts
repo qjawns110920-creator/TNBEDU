@@ -59,7 +59,6 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       id: assignment.id,
       title: assignment.title,
       className: cls?.name ?? "",
-      examId: assignment.assessment.examId,
     },
     items: metas.map((m) => ({
       refId: m.refId,
@@ -99,7 +98,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 }
 
 // 학생 한 명의 종이 답 저장 → 학생 앱 제출과 같은 규칙으로 채점.
-// body: { studentId, selected: string[](문항 순서), writingPoints: (number|null)[], replace?: boolean }
+// body: { studentId, selected: string[](문항 순서), replace?: boolean }
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { assignment, error } = await loadForStaff(id);
@@ -132,14 +131,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const metas = buildMetas(assignment);
   const selectedByRef = new Map<string, string>();
-  const writingPoints = new Map<string, number>();
   metas.forEach((m, i) => {
     const sel = body.selected[i];
     if (typeof sel === "string") selectedByRef.set(m.refId, sel.trim());
-    const pts = Array.isArray(body.writingPoints) ? body.writingPoints[i] : null;
-    if (m.writing && typeof pts === "number" && Number.isFinite(pts)) writingPoints.set(m.refId, pts);
   });
 
-  const result = await gradeAndSave(assignment, body.studentId, selectedByRef, { writingPoints });
+  const result = await gradeAndSave(assignment, body.studentId, selectedByRef);
   return NextResponse.json(result, { status: 201 });
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 운영 배포 — 점검을 모두 통과해야만 배포한다.
 //
-// 사용법 (english-exam-app 폴더에서):
-//   npm run deploy               시험지 앱
+// 사용법 (tnbmath 폴더에서):
+//   npm run deploy               관리자 앱(TNBMath)
 //   npm run deploy -- student    학생 앱
 //   npm run deploy -- all        둘 다
 //
@@ -17,9 +17,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const examDir = path.resolve(here, "..");
 const APPS = {
   exam: {
-    name: "시험지 앱",
+    name: "관리자 앱(TNBMath)",
     dir: examDir,
-    url: "https://english-exam-app.vercel.app",
+    // 3단계에서 새 Vercel 프로젝트를 만든 뒤 운영 주소를 적는다(영어 앱 주소를 쓰면 안 된다)
+    url: "",
     checks: [
       ["타입 검사", "npx tsc --noEmit -p ."],
       ["테스트", "npx vitest run"],
@@ -27,8 +28,8 @@ const APPS = {
   },
   student: {
     name: "학생 앱",
-    dir: path.resolve(examDir, "../student-app"),
-    url: "https://student-app-blush.vercel.app",
+    dir: path.resolve(examDir, "../tnbmath-student"),
+    url: "",
     checks: [["타입 검사", "npx tsc -b"]],
   },
 };
@@ -52,6 +53,11 @@ function fail(msg) {
 
 function step(n, msg) {
   console.log(`\n[${n}] ${msg}`);
+}
+
+// 운영 주소가 아직 없으면(새 Vercel 프로젝트 전) 아무것도 하지 않고 멈춘다
+for (const k of selected) {
+  if (!APPS[k].url) fail(`${APPS[k].name}의 운영 주소가 아직 없습니다. 새 Vercel 프로젝트를 만든 뒤 scripts/deploy.mjs에 적어 주세요.`);
 }
 
 // ① 커밋 안 된 변경

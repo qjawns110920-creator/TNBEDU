@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     where: classId ? { classId, ...scope } : scope,
     include: {
       assessment: {
-        include: { exam: { select: { id: true, title: true } } },
+        include: { worksheet: { select: { id: true, title: true } } },
       },
       class: { select: { id: true, name: true } },
       _count: { select: { submissions: true } },
@@ -39,15 +39,15 @@ export async function GET(request: NextRequest) {
   });
 }
 
-// 반에 시험지(Exam) 배정 → Assessment(type=exam) + Assignment 생성
+// 반에 학습지(Worksheet) 배정 → Assessment(type=worksheet) + Assignment 생성
 export async function POST(request: NextRequest) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
 
   const body = await request.json().catch(() => null);
-  if (!body?.classId || (!body?.examId && !body?.worksheetId)) {
+  if (!body?.classId || !body?.worksheetId) {
     return NextResponse.json(
-      { error: "반과 시험지(또는 문제지)는 필수입니다" },
+      { error: "반과 학습지는 필수입니다" },
       { status: 400 }
     );
   }
@@ -58,27 +58,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "담당 반이 아닙니다" }, { status: 403 });
   }
 
-  let assessmentData: {
-    subject: string;
-    type: string;
-    examId?: string;
-    worksheetId?: string;
-  };
-  let defaultTitle: string;
-
-  if (body.examId) {
-    const exam = await prisma.exam.findUnique({ where: { id: body.examId } });
-    if (!exam)
-      return NextResponse.json({ error: "시험지를 찾을 수 없습니다" }, { status: 400 });
-    defaultTitle = exam.title;
-    assessmentData = { subject: "english", type: "exam", examId: exam.id };
-  } else {
-    const ws = await prisma.worksheet.findUnique({ where: { id: body.worksheetId } });
-    if (!ws)
-      return NextResponse.json({ error: "문제지를 찾을 수 없습니다" }, { status: 400 });
-    defaultTitle = ws.title;
-    assessmentData = { subject: "math", type: "worksheet", worksheetId: ws.id };
-  }
+  const ws = await prisma.worksheet.findUnique({ where: { id: body.worksheetId } });
+  if (!ws) return NextResponse.json({ error: "학습지를 찾을 수 없습니다" }, { status: 400 });
+  const defaultTitle = ws.title;
+  const assessmentData = { subject: "math", type: "worksheet", worksheetId: ws.id };
 
   const title = body.title?.trim() || defaultTitle;
 

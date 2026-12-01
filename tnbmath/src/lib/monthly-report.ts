@@ -1,7 +1,6 @@
 // 학부모 월간 리포트: 한 달(한국 시간) 동안의 과제·정답률·영역·영상·오답 복습·선생님 코멘트
 import { prisma } from "@/lib/db";
 import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
-import { areaForQuestionType } from "@/lib/english-areas";
 import { monthRange, monthlyRates, shiftMonth, type MonthlyReport } from "@/lib/report-format";
 
 export { isValidMonth, reportsToCsv, type MonthlyReport } from "@/lib/report-format";
@@ -64,16 +63,8 @@ export async function loadMonthlyReports(studentIds: string[], month: string): P
     const thisMonth = flat.filter((a) => a.submittedAt >= start && a.submittedAt < end);
     const correct = thisMonth.filter((a) => a.isCorrect).length;
 
-    // 영역: 태그가 없으면 문항 유형으로(어법·대의 파악 등)
+    // 영역: 학습지 문항에 붙은 영역·단원 태그 기준
     const areaMap = await areaNamesForAnswers(thisMonth);
-    const qIds = thisMonth.filter((a) => a.refType === "question" && !areaMap.has(a.refId)).map((a) => a.refId);
-    if (qIds.length) {
-      const qs = await prisma.question.findMany({ where: { id: { in: [...new Set(qIds)] } }, select: { id: true, questionType: true } });
-      for (const q of qs) {
-        const area = areaForQuestionType(q.questionType);
-        if (area) areaMap.set(q.id, [area]);
-      }
-    }
     const breakdown = computeBreakdown(thisMonth, areaMap);
     const areas = breakdown.areas.filter((a) => a.total >= 2);
 
@@ -87,10 +78,6 @@ export async function loadMonthlyReports(studentIds: string[], month: string): P
     const notes = await prisma.wrongNote.findMany({
       where: { studentId: id, createdAt: { gte: start, lt: end } },
       select: { resolved: true },
-    });
-    const practice = await prisma.practiceAttempt.findMany({
-      where: { studentId: id, answeredAt: { gte: start, lt: end } },
-      select: { isCorrect: true },
     });
 
     const comments = await prisma.teacherComment.findMany({
@@ -121,8 +108,9 @@ export async function loadMonthlyReports(studentIds: string[], month: string): P
       wrongNotes: {
         created: notes.length,
         resolved: notes.filter((n) => n.resolved).length,
-        practiced: practice.length,
-        practiceCorrect: practice.filter((p) => p.isCorrect).length,
+        // 비슷한 문제 다시 풀기는 영어 기능이라 뺐다(6단계 쌍둥이 문제에서 다시 채운다)
+        practiced: 0,
+        practiceCorrect: 0,
       },
       comments: comments.map((c) => c.body),
     });

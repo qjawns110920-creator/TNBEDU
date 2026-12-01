@@ -7,101 +7,6 @@ datasource db {
   provider = "sqlite"
 }
 
-model Question {
-  id           String   @id @default(cuid())
-  examType     String   // "suneung" | "naesin" | "toeic" | "toefl" | "custom"
-  questionType String   // "18_purpose" | "29_grammar" 등
-  number       Int?     // 문항 번호
-  points       Int      @default(2)
-
-  passage     String   // 지문 (영어)
-  question    String   // 발문
-  choices     String   // JSON: [{label:"①", text:"...", isCorrect:false}, ...]
-  answer      String   // 정답
-  explanation String?  // 해설
-
-  difficulty  String   @default("medium") // "easy" | "medium" | "hard"
-  tags        String?  // JSON: ["빈칸추론", "인과관계"]
-  source      String?  // 출처
-  aiGenerated Boolean  @default(false)
-
-  // 독립 풀이 검수(AI가 정답을 모른 채 풀어 보고 출제 정답과 비교)
-  verifyStatus String?   // "ok" | "suspect" | "error" — null이면 미검수
-  verifyNote   String?   // 의심·오류 사유
-  verifiedAt   DateTime?
-
-  // 장문 세트(41~42, 43~45번): 함께 만든 문항끼리 같은 값. 시험지에 지문 한 번 + 연속 번호로 넣는다
-  setId       String?
-
-  passageId   String?  // 원본 지문(Passage) 연결 — 지문 기반 출제일 때
-  passageRef  Passage? @relation(fields: [passageId], references: [id], onDelete: SetNull)
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  examItems   ExamItem[]
-  questionTags QuestionTag[]
-
-  @@index([passageId])
-  @@index([setId])
-}
-
-model Exam {
-  id           String   @id @default(cuid())
-  title        String   // "2학기 중간고사 영어"
-  examType     String   // "suneung" | "naesin" 등
-  grade        String?  // 트리용 학년 (고1 등)
-  source       String?  // 트리용 지문 출처 (교과서/올림포스/모의고사 등)
-  description  String?
-  totalPoints  Int      @default(100)
-  timeLimit    Int?     // 분 단위
-
-  headerInfo   String?  // JSON: {school, grade, date, teacher}
-  instructions String?  // 시험 안내문
-
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  items        ExamItem[]
-  assessments  Assessment[]
-}
-
-model ExamItem {
-  id           String   @id @default(cuid())
-  examId       String
-  questionId   String
-  orderNum     Int
-  customPoints Int?
-
-  exam     Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
-  question Question @relation(fields: [questionId], references: [id])
-
-  @@unique([examId, orderNum])
-  @@index([questionId]) // 문제 목록의 출제 이력 조회용
-}
-
-model Passage {
-  id          String   @id @default(cuid())
-  textbook    String   // 교과서명: "능률 영어I", "YBM 영어II" 등
-  grade       String   // 학년: "고1", "고2", "고3"
-  lesson      String   // 과/단원: "Lesson 3", "Unit 5"
-  title       String?  // 지문 제목 (선택)
-  content     String   // 지문 본문 (영어)
-  wordCount   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  questions   Question[]
-}
-
-model Template {
-  id        String   @id @default(cuid())
-  name      String   // "수능 영어 모의고사"
-  examType  String
-  structure String   // JSON: [{questionType:"18_purpose", count:1, points:2}, ...]
-  createdAt DateTime @default(now())
-}
-
 model User {
   id           String   @id @default(cuid())
   username     String   @unique
@@ -112,81 +17,6 @@ model User {
 
   studentProfile StudentProfile?
   taughtClasses  Class[]         @relation("ClassTeacher")
-}
-
-// 관리자가 등록하는 AI 출제 지시문 (system prompt 보강)
-// scope: "global" | "examType" | "questionType"
-//   - global: 모든 출제에 적용
-//   - examType: scopeKey 가 "suneung" / "naesin" 등
-//   - questionType: scopeKey 가 "naesin_vocab" 등 문제 코드
-model PromptDirective {
-  id          String   @id @default(cuid())
-  title       String
-  body        String
-  scope       String
-  scopeKey    String?
-  enabled     Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([scope, scopeKey, enabled])
-}
-
-// ─── 교재 (Textbook) ───
-model Textbook {
-  id             String   @id @default(cuid())
-  title          String
-  subtitle       String?
-  description    String?
-
-  coverTemplate  String   @default("classic")  // "classic" | "block" | "badge"
-  pageTemplate   String   @default("default")  // 내지 템플릿 키
-  themeColor     String   @default("#4FC3F7")
-  brandText      String   @default("T&BEDU")
-  logoText       String   @default("T")
-
-  settings       String?  // JSON: 세부 커스터마이징 (폰트, 여백, 헤더 문구 등)
-
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  chapters       Chapter[]
-}
-
-model Chapter {
-  id          String   @id @default(cuid())
-  textbookId  String
-  orderNum    Int
-  title       String
-
-  textbook    Textbook       @relation(fields: [textbookId], references: [id], onDelete: Cascade)
-  pages       TextbookPage[]
-
-  @@index([textbookId])
-}
-
-model TextbookPage {
-  id          String   @id @default(cuid())
-  chapterId   String
-  orderNum    Int
-  title       String?
-
-  chapter     Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  blocks      Block[]
-
-  @@index([chapterId])
-}
-
-model Block {
-  id          String   @id @default(cuid())
-  pageId      String
-  orderNum    Int
-  type        String   // "TEXT" | "HEADING" | "IMAGE" | "TABLE" | "QUESTION"
-  data        String   // JSON payload (타입별 스키마 상이)
-
-  page        TextbookPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
-
-  @@index([pageId])
 }
 
 // ─── 학생 학습 플랫폼: 계정·조직 (P1) ───
@@ -220,7 +50,6 @@ model StudentProfile {
   teacherComments TeacherComment[]
   wrongNotes      WrongNote[]
   watchProgress   WatchProgress[]
-  vocabProgress   VocabProgress[]
 
   @@index([centerId])
   @@index([status])
@@ -256,7 +85,6 @@ model Class {
   enrollments Enrollment[]
   assignments Assignment[]
   videoAssignments VideoAssignment[]
-  vocabAssignments VocabAssignment[]
 
   @@index([centerId])
   @@index([code])
@@ -288,41 +116,26 @@ model Tag {
 
   parent           Tag?               @relation("TagHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
   children         Tag[]              @relation("TagHierarchy")
-  questionTags     QuestionTag[]
   worksheetItemTags WorksheetItemTag[]
 
   @@unique([subject, kind, name])
   @@index([subject])
 }
 
-model QuestionTag {
-  questionId String
-  tagId      String
-
-  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
-  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
-
-  @@id([questionId, tagId])
-  @@index([tagId])
-}
-
 // ─── 배정·제출·채점 (P3) ───
 
-// 영어(Exam) / 수학(Worksheet, P5)을 공통으로 배정·채점하기 위한 추상화
+// 학습지(Worksheet)를 반·학생에게 배정·채점하기 위한 추상화
 model Assessment {
   id          String   @id @default(cuid())
   subject     String   // "english" | "math"
   type        String   // "exam" | "worksheet"
   title       String
-  examId      String?
   worksheetId String?  // P5(수학)에서 사용
   createdAt   DateTime @default(now())
 
-  exam        Exam?      @relation(fields: [examId], references: [id], onDelete: SetNull)
   worksheet   Worksheet? @relation(fields: [worksheetId], references: [id], onDelete: SetNull)
   assignments Assignment[]
 
-  @@index([examId])
   @@index([worksheetId])
 }
 
@@ -519,7 +332,7 @@ model Answer {
   id           String   @id @default(cuid())
   submissionId String
   refType      String   // "question" | "worksheet_item"
-  refId        String   // Question.id 또는 WorksheetItem.id
+  refId        String   // WorksheetItem.id
   selected     String   // 학생이 고른 값 (①~⑤ 라벨 또는 텍스트)
   isCorrect    Boolean  @default(false)
   points       Int      @default(0)
@@ -601,115 +414,4 @@ model AiUsage {
   createdAt        DateTime @default(now())
 
   @@index([createdAt])
-}
-
-// 서버 백그라운드 문항 생성 작업(창을 닫아도 서버가 한 문항씩 이어서 만든다)
-model GenJob {
-  id          String   @id @default(cuid())
-  createdById String
-  title       String // 화면 표시용: "수능 빈칸(문장) 외 3유형 12문항"
-  examType    String
-  settings    String // JSON: {difficulty, topic, passageMode, variations}
-  status      String   @default("running") // running | done | cancelled
-  heartbeatAt DateTime @default(now()) // 마지막으로 처리한 시각(멈춘 작업 다시 깨우기)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  items GenJobItem[]
-
-  @@index([createdById, createdAt])
-}
-
-model GenJobItem {
-  id           String    @id @default(cuid())
-  jobId        String
-  order        Int
-  questionType String
-  passageId    String? // 지문에서 출제하면 저장된 지문
-  sourceText   String? // 직접 붙여 넣은 지문
-  status       String    @default("pending") // pending | running | done | failed
-  attempts     Int       @default(0)
-  error        String?
-  questionId   String? // 만들어 저장한 문항
-  startedAt    DateTime?
-
-  job GenJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
-
-  @@index([jobId, status])
-}
-
-// 오답노트 "비슷한 문제 다시 풀기" 기록(맞히면 그 오답은 복습 완료). generated=AI로 새로 만든 문제(하루 한도 계산)
-model PracticeAttempt {
-  id          String    @id @default(cuid())
-  studentId   String    // StudentProfile.id
-  wrongNoteId String
-  questionId  String
-  generated   Boolean   @default(false)
-  selected    String?   // 아직 안 풀었으면 null
-  isCorrect   Boolean?
-  createdAt   DateTime  @default(now())
-  answeredAt  DateTime?
-
-  @@index([studentId, createdAt])
-  @@index([wrongNoteId])
-}
-
-// ───── 단어 학습: 선생님이 만든 단어 세트 → 반에 배정 → 학생 앱에서 카드·뜻 고르기로 외움 ─────
-model VocabSet {
-  id          String   @id @default(cuid())
-  title       String
-  description String?
-  grade       String?
-  createdById String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  words       VocabWord[]
-  assignments VocabAssignment[]
-}
-
-model VocabWord {
-  id      String  @id @default(cuid())
-  setId   String
-  order   Int // 세트 안 번호(1부터) — 시험지 범위 지정에 쓴다
-  part    Int     @default(1) // 범위(Day·Unit) 번호 — 학생 앱에서 범위별로 외운다
-  word    String
-  meaning String
-  example String?
-
-  set      VocabSet        @relation(fields: [setId], references: [id], onDelete: Cascade)
-  progress VocabProgress[]
-
-  @@index([setId, order])
-}
-
-model VocabAssignment {
-  id        String   @id @default(cuid())
-  setId     String
-  classId   String
-  createdAt DateTime @default(now())
-
-  set   VocabSet @relation(fields: [setId], references: [id], onDelete: Cascade)
-  class Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
-
-  @@unique([setId, classId])
-  @@index([classId])
-}
-
-// 학생 × 단어별 학습 기록(맞힘·틀림 횟수, 외웠음 표시)
-model VocabProgress {
-  id        String   @id @default(cuid())
-  studentId String
-  wordId    String
-  setId     String
-  correct   Int      @default(0)
-  wrong     Int      @default(0)
-  known     Boolean  @default(false)
-  updatedAt DateTime @updatedAt
-
-  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  word    VocabWord      @relation(fields: [wordId], references: [id], onDelete: Cascade)
-
-  @@unique([studentId, wordId])
-  @@index([setId, studentId])
 }

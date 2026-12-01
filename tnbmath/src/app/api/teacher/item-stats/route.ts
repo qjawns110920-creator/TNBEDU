@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff, isAdmin, canAccessClass } from "@/lib/api-auth";
-import { getQuestionTypeInfo } from "@/lib/question-types";
 
 // 정답률 낮은 문항 리포트. GET ?classId=(선택)&limit=
 export async function GET(request: NextRequest) {
@@ -36,14 +35,8 @@ export async function GET(request: NextRequest) {
     agg.set(a.refId, cur);
   }
 
-  const qIds = [...agg.entries()].filter(([, v]) => v.refType === "question").map(([k]) => k);
   const wIds = [...agg.entries()].filter(([, v]) => v.refType === "worksheet_item").map(([k]) => k);
 
-  const questions = await prisma.question.findMany({
-    where: { id: { in: qIds } },
-    select: { id: true, question: true, examType: true, questionType: true },
-  });
-  const qMap = new Map(questions.map((q) => [q.id, q]));
   const wItems = await prisma.worksheetItem.findMany({
     where: { id: { in: wIds } },
     select: { id: true, number: true, worksheet: { select: { title: true } } },
@@ -53,17 +46,9 @@ export async function GET(request: NextRequest) {
   const rows = [...agg.entries()]
     .filter(([, v]) => v.total >= 1)
     .map(([refId, v]) => {
-      let label = "문항";
-      let subject = "english";
-      if (v.refType === "question") {
-        const q = qMap.get(refId);
-        const ti = q ? getQuestionTypeInfo(q.examType, q.questionType) : null;
-        label = q ? (ti ? `${ti.name} · ${q.question}` : q.question) : "삭제된 문항";
-      } else {
-        const w = wMap.get(refId);
-        label = w ? `${w.worksheet.title} ${w.number}번` : "삭제된 문항";
-        subject = "math";
-      }
+      const w = wMap.get(refId);
+      const label = w ? `${w.worksheet.title} ${w.number}번` : "삭제된 문항";
+      const subject = "math";
       return {
         refId,
         refType: v.refType,

@@ -2,7 +2,7 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 
 // $...$ (인라인) / $$...$$ (블록) 수식을 KaTeX로 렌더. 나머지는 텍스트(줄바꿈 유지).
-// 시험지 앱(english-exam-app)의 MathText와 같은 규칙.
+// 관리자 앱(tnbmath)의 MathText와 같은 규칙.
 function renderSegment(seg: string, display: boolean): string {
   try {
     return katex.renderToString(seg, { displayMode: display, throwOnError: false });

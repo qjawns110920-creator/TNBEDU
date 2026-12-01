@@ -1,35 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
-import { ENGLISH_AREAS } from "@/lib/english-areas";
 
 const VALID_KINDS = ["영역", "단원", "개념"];
-
-// 영어 능력영역 초기 6종 시드 (없을 때만)
-async function ensureEnglishAreas() {
-  const count = await prisma.tag.count({
-    where: { subject: "english", kind: "영역" },
-  });
-  if (count > 0) return;
-  for (const name of ENGLISH_AREAS) {
-    await prisma.tag
-      .create({ data: { subject: "english", kind: "영역", name } })
-      .catch(() => {});
-  }
-}
 
 export async function GET(request: NextRequest) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
-
-  await ensureEnglishAreas();
 
   const { searchParams } = new URL(request.url);
   const subject = searchParams.get("subject");
 
   const tags = await prisma.tag.findMany({
     where: subject ? { subject } : {},
-    include: { _count: { select: { questionTags: true } } },
+    include: { _count: { select: { worksheetItemTags: true } } },
     orderBy: [{ subject: "asc" }, { kind: "asc" }, { name: "asc" }],
   });
   return NextResponse.json({ tags });

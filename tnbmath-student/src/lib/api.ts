@@ -246,27 +246,6 @@ export interface WrongNote {
   } | null;
 }
 
-export interface PracticeQuestion {
-  attemptId: string;
-  generated: boolean;
-  passage: string;
-  question: string;
-  questionType: string;
-  choices: { label: string; text: string }[];
-}
-
-// 오답과 비슷한 문제 받기(은행에 없으면 AI로 만드느라 30초~1분 걸릴 수 있음)
-export function getPractice(wrongNoteId: string): Promise<PracticeQuestion | { none: true; reason: string }> {
-  return authPost("/api/student/practice", { wrongNoteId });
-}
-
-export function answerPractice(
-  attemptId: string,
-  selected: string
-): Promise<{ correct: boolean; correctLabel: string; explanation: string | null; resolved: boolean }> {
-  return authPost("/api/student/practice/answer", { attemptId, selected });
-}
-
 export function getWrongNotes(all = false): Promise<{ notes: WrongNote[] }> {
   return authGet(`/api/student/wrong-notes${all ? "?all=1" : ""}`);
 }
@@ -354,37 +333,3 @@ export async function updateWatchProgress(
 }
 
 // ── 단어 학습 ──
-export interface VocabSetRow {
-  id: string;
-  title: string;
-  grade: string | null;
-  total: number;
-  known: number;
-}
-
-export interface VocabWordRow {
-  id: string;
-  order: number;
-  part: number;
-  word: string;
-  meaning: string;
-  example: string | null;
-  correct: number;
-  wrong: number;
-  known: boolean;
-}
-
-export function getVocabSets(): Promise<{ sets: VocabSetRow[] }> {
-  return authGet("/api/student/vocab");
-}
-
-export function getVocabSet(setId: string): Promise<{ id: string; title: string; words: VocabWordRow[] }> {
-  return authGet(`/api/student/vocab/${setId}`);
-}
-
-export function saveVocabResults(
-  setId: string,
-  results: { wordId: string; correct?: boolean; known?: boolean }[]
-): Promise<{ ok: boolean; saved: number }> {
-  return authPost(`/api/student/vocab/${setId}`, { results });
-}

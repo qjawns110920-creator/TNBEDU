@@ -15,13 +15,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bench Mark",
-  description: "T&BEDU 교사용 학습·출제 관리 (Bench Mark)",
+  title: "TNBMath",
+  description: "T&BEDU 수학 교사용 문제은행·학습지·숙제 관리 (TNBMath)",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Bench Mark",
+    title: "TNBMath",
   },
 };
 

@@ -28,7 +28,7 @@ interface StudentRow {
 }
 
 interface PaperData {
-  assignment: { id: string; title: string; className: string; examId: string | null };
+  assignment: { id: string; title: string; className: string };
   items: Item[];
   students: StudentRow[];
   summary: { count: number; average: number; max: number; min: number; totalPoints: number };
@@ -120,11 +120,6 @@ export default function PaperAnswersPage({ params }: { params: Promise<{ id: str
         body: JSON.stringify({
           studentId,
           selected: selectedOf(d),
-          writingPoints: items.map((it, i) => {
-            if (!it.writing) return null;
-            const v = (d.writing[i] ?? "").trim();
-            return v === "" ? null : Number(v);
-          }),
           replace,
         }),
       });
@@ -165,15 +160,6 @@ export default function PaperAnswersPage({ params }: { params: Promise<{ id: str
             {data.assignment.title} · {data.assignment.className}
           </p>
         </div>
-        {data.assignment.examId && (
-          <Link
-            href={`/exams/${data.assignment.examId}/omr`}
-            target="_blank"
-            className="px-4 py-2 rounded-lg border border-gray-300 text-sm text-gray-700 hover:bg-gray-50"
-          >
-            🖨️ OMR 답안지 인쇄
-          </Link>
-        )}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

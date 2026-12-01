@@ -4,29 +4,25 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
+// 업무 순서대로: 문제 모으기 → 학습지 만들기 → 숙제 내기 → 결과 보기
 const navItems = [
   { href: "/", label: "대시보드", icon: "📊" },
-  { href: "/passages", label: "지문 관리", icon: "📖" },
-  { href: "/questions", label: "문제 은행", icon: "📝" },
-  { href: "/questions/new", label: "문제 만들기", icon: "✨" },
-  { href: "/gen-jobs", label: "생성 작업", icon: "⏳" },
-  { href: "/exams", label: "시험지 관리", icon: "📄" },
-  { href: "/exams/new", label: "시험지 구성", icon: "📋" },
-  { href: "/textbooks", label: "교재 관리", icon: "📚" },
+  { href: "/math-bank", label: "문제은행", icon: "🏦" },
+  { href: "/worksheets", label: "학습지", icon: "🧮" },
+  { href: "/assignments", label: "숙제 관리", icon: "🗓️" },
+  { href: "/admin/status", label: "현황판", icon: "📋" },
+];
+
+// 가끔 쓰는 관리 메뉴
+const manageItems = [
   { href: "/classes", label: "반 편성", icon: "🏫" },
   { href: "/admin/students", label: "학생 관리", icon: "🧑‍🎓" },
-  { href: "/admin/status", label: "현황판", icon: "📋" },
-  { href: "/admin/tags", label: "문항 태그", icon: "🏷️" },
-  { href: "/worksheets", label: "수학 문제지", icon: "🧮" },
-  { href: "/math-bank", label: "수학 문제 은행", icon: "🏦" },
-  { href: "/math-types", label: "수학 유형코드표", icon: "🔢" },
   { href: "/videos", label: "영상 강의", icon: "🎬" },
-  { href: "/vocab", label: "단어 학습", icon: "🔤" },
-  { href: "/assignments", label: "과제 관리", icon: "🗓️" },
+  { href: "/math-types", label: "유형코드표", icon: "🔢" },
+  { href: "/admin/tags", label: "문항 태그", icon: "🏷️" },
 ];
 
 const adminItems = [
-  { href: "/admin/prompts", label: "AI 지시문", icon: "🧠" },
   { href: "/admin/users", label: "계정 관리", icon: "👤" },
   { href: "/admin/ai-usage", label: "AI 사용량", icon: "💰" },
   { href: "/admin/backup", label: "데이터 백업", icon: "💾" },
@@ -59,8 +55,12 @@ export default function Sidebar() {
 
   if (pathname === "/login") return null;
 
-  const allItems = role === "admin" ? [...navItems, ...adminItems] : navItems;
-  // /exams 와 /exams/new 처럼 겹치면 더 길게 맞는 메뉴 하나만 켠다
+  const groups = [
+    { title: null, items: navItems },
+    { title: "관리", items: role === "admin" ? [...manageItems, ...adminItems] : manageItems },
+  ];
+  const allItems = groups.flatMap((g) => g.items);
+  // /worksheets 와 /worksheets/123 처럼 겹치면 더 길게 맞는 메뉴 하나만 켠다
   const activeHref = allItems
     .filter((item) => pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href + "/")))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
@@ -77,8 +77,8 @@ export default function Sidebar() {
     >
       <div className="p-6 border-b border-slate-700 flex items-start justify-between">
         <div>
-          <h1 className="text-xl font-bold">Bench Mark</h1>
-          <p className="text-slate-400 text-sm mt-1">T&amp;BEDU 교사용</p>
+          <h1 className="text-xl font-bold">TNBMath</h1>
+          <p className="text-slate-400 text-sm mt-1">T&amp;BEDU 수학 교사용</p>
         </div>
         <button
           onClick={() => setOpen(false)}
@@ -88,9 +88,12 @@ export default function Sidebar() {
           ✕
         </button>
       </div>
-      <nav className="flex-1 p-4">
+      <nav className="flex-1 p-4 space-y-4">
+        {groups.map((g) => (
+          <div key={g.title ?? "main"}>
+            {g.title && <p className="px-4 pb-1 text-xs font-semibold text-slate-500">{g.title}</p>}
         <ul className="space-y-1">
-          {allItems.map((item) => {
+          {g.items.map((item) => {
             const isActive = item.href === activeHref;
             return (
               <li key={item.href}>
@@ -110,6 +113,8 @@ export default function Sidebar() {
             );
           })}
         </ul>
+          </div>
+        ))}
       </nav>
       <div className="p-4 border-t border-slate-700">
         <p className="text-xs text-slate-500 text-center">

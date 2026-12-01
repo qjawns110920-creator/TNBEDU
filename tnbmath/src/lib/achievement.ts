@@ -13,31 +13,17 @@ export interface Breakdown {
 }
 
 // 답안(refType/refId) → 능력영역/단원 태그 이름 배열.
-// 영어(question)는 QuestionTag(kind=영역), 수학(worksheet_item)은 WorksheetItemTag(kind=영역/단원).
+// 학습지 문항(worksheet_item)은 WorksheetItemTag(kind=영역/단원)를 쓴다.
 export async function areaNamesForAnswers(
   answers: { refId: string; refType: string }[]
 ): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
-  const questionIds = [
-    ...new Set(answers.filter((a) => a.refType === "question").map((a) => a.refId)),
-  ];
   const itemIds = [
     ...new Set(
       answers.filter((a) => a.refType === "worksheet_item").map((a) => a.refId)
     ),
   ];
 
-  if (questionIds.length > 0) {
-    const links = await prisma.questionTag.findMany({
-      where: { questionId: { in: questionIds }, tag: { kind: "영역" } },
-      select: { questionId: true, tag: { select: { name: true } } },
-    });
-    for (const l of links) {
-      const arr = map.get(l.questionId) ?? [];
-      arr.push(l.tag.name);
-      map.set(l.questionId, arr);
-    }
-  }
   if (itemIds.length > 0) {
     const links = await prisma.worksheetItemTag.findMany({
       where: { itemId: { in: itemIds }, tag: { kind: { in: ["영역", "단원"] } } },

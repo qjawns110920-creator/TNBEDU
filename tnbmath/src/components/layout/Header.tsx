@@ -5,13 +5,18 @@ import { useEffect, useState } from "react";
 
 const pageTitles: Record<string, string> = {
   "/": "대시보드",
-  "/questions": "문제 은행",
-  "/questions/new": "문제 만들기",
-  "/exams": "시험지 관리",
-  "/exams/new": "시험지 구성",
-  "/textbooks": "교재 관리",
+  "/math-bank": "문제은행",
+  "/worksheets": "학습지",
+  "/assignments": "숙제 관리",
+  "/admin/status": "현황판",
+  "/classes": "반 편성",
+  "/admin/students": "학생 관리",
+  "/videos": "영상 강의",
+  "/math-types": "유형코드표",
+  "/admin/tags": "문항 태그",
   "/admin/users": "계정 관리",
-  "/vocab": "단어 학습",
+  "/admin/ai-usage": "AI 사용량",
+  "/admin/backup": "데이터 백업",
 };
 
 interface Me {
@@ -36,11 +41,10 @@ export default function Header() {
 
   const title =
     pageTitles[pathname] ||
-    (pathname.startsWith("/questions/") ? "문제 상세" : "") ||
-    (pathname.startsWith("/exams/") ? "시험지 상세" : "") ||
-    (pathname.startsWith("/textbooks/") ? "교재 편집" : "") ||
-    (pathname.startsWith("/vocab/") ? "단어 세트" : "") ||
-    "영어 문제 출제";
+    (pathname.startsWith("/worksheets/") ? "학습지" : "") ||
+    (pathname.startsWith("/students/") ? "학생 상세" : "") ||
+    (pathname.startsWith("/assignments/") ? "숙제 관리" : "") ||
+    "TNBMath";
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getStudentFromRequest } from "@/lib/student-auth";
-import { correctLabel } from "@/lib/grading";
-import { isWritingType } from "@/lib/passage-parser";
+import { stripFigurePlaceholder } from "@/lib/math-worksheet";
 
 // 학생 오답노트 목록 (기본: 미완료만, ?all=1 이면 전체)
 export async function GET(request: NextRequest) {
@@ -21,49 +20,50 @@ export async function GET(request: NextRequest) {
     orderBy: { createdAt: "desc" },
   });
 
-  const qIds = [...new Set(notes.map((n) => n.answer.refId))];
-  const questions = await prisma.question.findMany({
-    where: { id: { in: qIds } },
-    select: {
-      id: true,
-      passage: true,
-      question: true,
-      choices: true,
-      answer: true,
-      explanation: true,
-      questionType: true,
-    },
-  });
-  const qMap = new Map(questions.map((q) => [q.id, q]));
+  // 답안은 학습지 문항(WorksheetItem)을 가리킨다. 문제은행에서 만든 학습지면 원본 문제(MathProblem)도 붙인다.
+  const itemIds = [...new Set(notes.filter((n) => n.answer.refType === "worksheet_item").map((n) => n.answer.refId))];
+  const items = itemIds.length
+    ? await prisma.worksheetItem.findMany({
+        where: { id: { in: itemIds } },
+        select: { id: true, number: true, answer: true, mathProblemId: true, worksheet: { select: { title: true } } },
+      })
+    : [];
+  const problemIds = items.map((it) => it.mathProblemId).filter((x): x is string => !!x);
+  const problems = problemIds.length
+    ? await prisma.mathProblem.findMany({
+        where: { id: { in: problemIds } },
+        select: { id: true, problemLatex: true, figureImageId: true, solution: true },
+      })
+    : [];
+  const itemMap = new Map(items.map((it) => [it.id, it]));
+  const problemMap = new Map(problems.map((p) => [p.id, p]));
 
   const result = notes.map((n) => {
-    const q = qMap.get(n.answer.refId);
-    let choices: { label: string; text: string }[] = [];
-    if (q) {
-      try {
-        choices = (JSON.parse(q.choices) as { label: string; text: string }[]).map(
-          (c) => ({ label: c.label, text: c.text })
-        );
-      } catch {
-        /* empty */
-      }
-    }
+    const it = itemMap.get(n.answer.refId);
+    const p = it?.mathProblemId ? problemMap.get(it.mathProblemId) : undefined;
+    // 문제 본문이 없는 학습지(외부 문제지 파일)는 "학습지 이름 n번"으로 보여 준다
+    const text = p
+      ? p.figureImageId
+        ? stripFigurePlaceholder(p.problemLatex)
+        : p.problemLatex
+      : it
+        ? `${it.worksheet.title} ${it.number}번`
+        : "";
     return {
       id: n.id,
       note: n.note,
       resolved: n.resolved,
       createdAt: n.createdAt,
       selected: n.answer.selected,
-      // 객관식 문항만 '비슷한 문제 풀기' 가능
-      canPractice: !!q && n.answer.refType === "question" && !isWritingType(q.questionType),
-      question: q
+      canPractice: false,
+      question: it
         ? {
-            question: q.question,
-            passage: q.passage,
-            choices,
-            correct: correctLabel(q),
-            explanation: q.explanation,
-            questionType: q.questionType,
+            question: text,
+            passage: "",
+            choices: [],
+            correct: it.answer,
+            explanation: p?.solution ?? null,
+            questionType: "math",
           }
         : null,
     };

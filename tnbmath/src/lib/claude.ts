@@ -6,6 +6,9 @@ const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
 });
 
+// 사용하는 AI 모델. 모델을 바꿀 때는 여기 한 곳만 고친다(비용은 'AI 사용량' 화면에서 비교).
+export const AI_MODEL = "claude-sonnet-4-6";
+
 // 호출마다 토큰 수를 남긴다(관리자 'AI 사용량' 화면). 기록 실패가 본 작업을 막지 않게 한다.
 async function logUsage(kind: AiKind, message: Anthropic.Message) {
   try {
@@ -54,180 +57,6 @@ async function askJson<T = any>(
   throw new Error(lastError);
 }
 
-export async function generateQuestion(
-  systemPrompt: string,
-  userPrompt: string
-): Promise<{
-  passage: string;
-  question: string;
-  choices: { text: string; isCorrect: boolean }[];
-  answer: string;
-  explanation: string;
-  points: number;
-}> {
-  const parsed = await askJson(
-    "generate",
-    {
-      model: "claude-sonnet-4-6",
-      max_tokens: 4096,
-      system: systemPrompt,
-      messages: [{ role: "user", content: userPrompt }],
-    },
-    "AI 응답에서 문제 데이터를 파싱할 수 없습니다."
-  );
-
-  return {
-    passage: parsed.passage || "",
-    question: parsed.question || "",
-    choices: parsed.choices || [],
-    answer: typeof parsed.answer === "string" ? parsed.answer : String(parsed.answer ?? ""),
-    explanation: parsed.explanation || "",
-    points: parsed.points || 2,
-  };
-}
-
-// 장문 세트(지문 하나 + 문항 여러 개) 생성
-export async function generateQuestionSet(
-  systemPrompt: string,
-  userPrompt: string
-): Promise<{
-  passage: string;
-  questions: {
-    type: string;
-    question: string;
-    choices: { text: string; isCorrect: boolean }[];
-    answer: string;
-    explanation: string;
-    points: number;
-  }[];
-}> {
-  // 세트는 한 번에 1~2분 걸려 서버 한 단계(300초) 안에 들도록 2번까지만
-  const parsed = await askJson(
-    "generate",
-    {
-      model: "claude-sonnet-4-6",
-      max_tokens: 8192,
-      system: systemPrompt,
-      messages: [{ role: "user", content: userPrompt }],
-    },
-    "AI 응답에서 장문 세트를 파싱할 수 없습니다.",
-    2
-  );
-  const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
-  return {
-    passage: typeof parsed.passage === "string" ? parsed.passage : "",
-    questions: questions.map((q: Record<string, unknown>) => ({
-      type: typeof q.type === "string" ? q.type : "",
-      question: typeof q.question === "string" ? q.question : "",
-      choices: Array.isArray(q.choices) ? (q.choices as { text: string; isCorrect: boolean }[]) : [],
-      answer: typeof q.answer === "string" ? q.answer : String(q.answer ?? ""),
-      explanation: typeof q.explanation === "string" ? q.explanation : "",
-      points: typeof q.points === "number" ? q.points : 2,
-    })),
-  };
-}
-
-// 생성된 객관식 문항을 정답을 모르는 상태에서 독립적으로 풀어 본다.
-// 출제 의도와 다른 답이 나오거나, 맞는 선지가 없거나 여럿이면 문항 결함으로 본다.
-export async function solveQuestion(input: {
-  passage: string;
-  question: string;
-  choices: string[];
-}): Promise<{ answerIndex: number; valid: "one" | "none" | "multiple"; reason: string }> {
-  const labels = ["①", "②", "③", "④", "⑤"];
-  const choiceLines = input.choices
-    .map((c, i) => `${labels[i] ?? `(${i + 1})`} ${c}`)
-    .join("\n");
-
-  const system = `당신은 한국 고등학교 영어 시험 문항을 검토하는 꼼꼼한 검수자입니다.
-주어진 문항을 직접 풀고, 정답이 될 수 있는 선지를 모두 따져 보세요.
-- 정답이 정확히 1개면 valid="one", answer에 그 번호(1~5)
-- 어떤 선지도 정답이 될 수 없으면 valid="none", answer=0
-- 정답이 될 수 있는 선지가 2개 이상이면 valid="multiple", answer에 가장 적절한 번호
-반드시 아래 JSON만 출력하세요.
-{"answer": <0~5 정수>, "valid": "one"|"none"|"multiple", "reason": "<한국어 1~2문장 근거>"}`;
-
-  const user = `[지문]
-${input.passage || "(지문 없음)"}
-
-[발문]
-${input.question}
-
-[선지]
-${choiceLines}`;
-
-  const parsed = await askJson(
-    "verify",
-    {
-      model: "claude-sonnet-4-6",
-      max_tokens: 2048, // 장문(43~45번) 지칭처럼 따져 볼 게 많으면 답이 길어져 JSON이 잘리지 않게
-      system,
-      messages: [{ role: "user", content: user }],
-    },
-    "검수 응답을 파싱할 수 없습니다."
-  );
-  const n = Number(parsed.answer);
-  const valid = parsed.valid === "none" || parsed.valid === "multiple" ? parsed.valid : "one";
-  return {
-    answerIndex: Number.isInteger(n) && n >= 1 && n <= input.choices.length ? n - 1 : -1,
-    valid,
-    reason: typeof parsed.reason === "string" ? parsed.reason : "",
-  };
-}
-
-// 서술형(주관식) 자동 채점: 모범답안 + 채점기준 대비 학생답안을 평가한다.
-export async function gradeWritingAnswer(input: {
-  question: string;
-  passage?: string;
-  modelAnswer: string;
-  rubric?: string;
-  studentAnswer: string;
-  maxPoints: number;
-}): Promise<{ awardedPoints: number; feedback: string }> {
-  const { question, passage, modelAnswer, rubric, studentAnswer, maxPoints } = input;
-
-  const system = `당신은 대한민국 영어 시험의 서술형 문항을 채점하는 엄정한 채점관입니다.
-모범답안과 채점기준을 근거로 학생답안을 평가해 0점부터 만점까지 부분점수를 부여하세요.
-- 철자·문법 오류는 의미 전달을 해치지 않으면 감점을 최소화합니다(채점기준에 명시된 경우 제외).
-- 핵심 내용/키워드 포함 여부, 조건 충족 여부를 우선합니다.
-- 빈 답안이거나 문항과 무관하면 0점입니다.
-- 반드시 아래 JSON 형식만 출력하세요. 다른 텍스트는 넣지 마세요.
-{"awardedPoints": <0 이상 ${maxPoints} 이하 정수>, "feedback": "<한국어로 1~2문장 채점 근거>"}`;
-
-  const user = `[문항] ${question}
-${passage ? `\n[지문]\n${passage}\n` : ""}
-[모범답안]
-${modelAnswer || "(제공되지 않음)"}
-
-[채점기준]
-${rubric || "(제공되지 않음)"}
-
-[배점] ${maxPoints}점
-
-[학생답안]
-${studentAnswer || "(빈 답안)"}
-
-위 기준으로 채점하여 JSON으로만 답하세요.`;
-
-  const parsed = await askJson(
-    "grade",
-    {
-      model: "claude-sonnet-4-6",
-      max_tokens: 1024,
-      system,
-      messages: [{ role: "user", content: user }],
-    },
-    "AI 채점 응답을 파싱할 수 없습니다."
-  );
-  let awarded = Number(parsed.awardedPoints);
-  if (!Number.isFinite(awarded)) awarded = 0;
-  awarded = Math.max(0, Math.min(maxPoints, Math.round(awarded)));
-  return {
-    awardedPoints: awarded,
-    feedback: typeof parsed.feedback === "string" ? parsed.feedback : "",
-  };
-}
-
 // 정답지(이미지/PDF)를 읽어 문항별 정답을 자동 추출한다.
 export async function recognizeAnswerKey(input: {
   base64: string;
@@ -271,7 +100,7 @@ ${expectedCount ? `- 정답지에는 총 ${expectedCount}문항이 있습니다.
   const parsed = await askJson(
     "answerKey",
     {
-      model: "claude-sonnet-4-6",
+      model: AI_MODEL,
       max_tokens: 4096,
       messages: [{ role: "user", content: [mediaBlock, { type: "text", text: instruction }] }],
     },
@@ -352,7 +181,7 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
   const parsed = await askJson(
     "mathExtract",
     {
-      model: "claude-sonnet-4-6",
+      model: AI_MODEL,
       max_tokens: 8192,
       messages: [{ role: "user", content: [mediaBlock, { type: "text", text: instruction }] }],
     },
@@ -375,109 +204,4 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
       figureBox: parseBox(p.figureBox),
     }));
   return { problems };
-}
-
-// 영어 교과서·부교재 한 쪽(이미지) → 영어 지문을 그대로 옮겨 적기(선생님이 확인·수정 후 저장)
-export interface ExtractedPassage {
-  lesson?: string;
-  title?: string;
-  content: string;
-  continued: boolean; // 앞 쪽에서 이어지는 글(쪽 맨 위)
-}
-
-export async function extractPassages(input: { base64: string; mediaType: string }): Promise<{ passages: ExtractedPassage[] }> {
-  const instruction = `이 이미지는 영어 교과서나 부교재의 한 쪽입니다. 쪽에 있는 영어 지문(본문 글)을 찾아 그대로 옮겨 적으세요.
-- 지문 본문만 옮긴다. 문제의 발문·선지, 한국어 해석, 단어장, 쪽 번호, 머리말·꼬리말, 그림 설명은 넣지 않는다.
-- 철자·대소문자·구두점·따옴표를 원문 그대로. 고치거나 요약하지 않는다.
-- 줄 끝 하이픈으로 나뉜 단어는 붙여 쓰고, 줄바꿈은 없애되 문단은 빈 줄 하나로 나눈다.
-- 대화문은 한 줄에 한 사람씩("A: ...").
-- 지문 끝에 * 로 시작하는 단어 뜻 풀이가 있으면 그 줄은 지문 끝에 그대로 둔다.
-- 지문마다 lesson(쪽에 보이는 과·단원 표기, 예: "Lesson 3", 없으면 생략), title(지문 제목, 없으면 생략)
-- 쪽 맨 위의 글이 앞 쪽에서 이어지는 문장으로 시작하면 그 지문에 "continued": true (그 외 false)
-- 영어 지문이 없는 쪽이면 {"passages":[]}
-반드시 아래 JSON만 출력(다른 텍스트 금지):
-{"passages":[{"lesson":"Lesson 3","title":"...","content":"...","continued":false}]}`;
-
-  const parsed = await askJson(
-    "passageExtract",
-    {
-      model: "claude-sonnet-4-6",
-      max_tokens: 8192,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: input.mediaType as "image/png" | "image/jpeg" | "image/webp" | "image/gif",
-                data: input.base64,
-              },
-            },
-            { type: "text", text: instruction },
-          ],
-        },
-      ],
-    },
-    "지문 인식 결과를 읽을 수 없습니다."
-  );
-  const raw: Record<string, unknown>[] = Array.isArray(parsed.passages) ? parsed.passages : [];
-  return {
-    passages: raw
-      .map((p, i) => ({
-        lesson: typeof p.lesson === "string" && p.lesson.trim() ? p.lesson.trim() : undefined,
-        title: typeof p.title === "string" && p.title.trim() ? p.title.trim() : undefined,
-        content: typeof p.content === "string" ? p.content.trim() : "",
-        continued: i === 0 && p.continued === true,
-      }))
-      .filter((p) => p.content),
-  };
-}
-
-// 단어장 한 쪽(이미지) → 영어 단어와 한국어 뜻 목록(선생님이 확인·수정 후 저장)
-export async function extractVocab(input: { base64: string; mediaType: string }): Promise<{ words: { word: string; meaning: string; example?: string }[] }> {
-  const instruction = `이 이미지는 영어 단어장의 한 쪽입니다. 쪽에 있는 영어 단어(또는 숙어)와 그 한국어 뜻을 순서대로 모두 옮겨 적으세요.
-- word: 영어 단어·숙어 그대로(철자 고치지 않음). 품사 표시(n., v. 등)는 빼고 뜻에 붙인다.
-- meaning: 한국어 뜻. 뜻이 여럿이면 쉼표로 이어 한 줄로(예: "v. 버리다, 포기하다").
-- example: 예문이 인쇄돼 있으면 영어 예문 한 문장(없으면 생략).
-- 쪽 번호, 머리말, 발음기호, 유의어·반의어 목록, 연습문제는 넣지 않는다.
-- 단어가 없는 쪽이면 {"words":[]}
-반드시 아래 JSON만 출력(다른 텍스트 금지):
-{"words":[{"word":"abandon","meaning":"v. 버리다, 포기하다","example":"..."}]}`;
-
-  const parsed = await askJson(
-    "vocabExtract",
-    {
-      model: "claude-sonnet-4-6",
-      max_tokens: 8192,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: input.mediaType as "image/png" | "image/jpeg" | "image/webp" | "image/gif",
-                data: input.base64,
-              },
-            },
-            { type: "text", text: instruction },
-          ],
-        },
-      ],
-    },
-    "단어장 인식 결과를 읽을 수 없습니다."
-  );
-  const raw: Record<string, unknown>[] = Array.isArray(parsed.words) ? parsed.words : [];
-  return {
-    words: raw
-      .map((w) => ({
-        word: typeof w.word === "string" ? w.word.trim() : "",
-        meaning: typeof w.meaning === "string" ? w.meaning.trim() : "",
-        example: typeof w.example === "string" && w.example.trim() ? w.example.trim() : undefined,
-      }))
-      .filter((w) => w.word && w.meaning),
-  };
 }
