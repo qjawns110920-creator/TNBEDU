@@ -34,7 +34,7 @@ self.addEventListener("push", (event: PushEvent) => {
     data = { title: event.data?.text() };
   }
   event.waitUntil(
-    self.registration.showNotification(data.title || "T&BEDU 학습", {
+    self.registration.showNotification(data.title || "TNBMath", {
       body: data.body || "",
       icon: "/pwa-icon.svg",
       badge: "/pwa-icon.svg",

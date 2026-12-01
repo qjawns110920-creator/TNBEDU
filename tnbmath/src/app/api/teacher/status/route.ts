@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff, canAccessClass } from "@/lib/api-auth";
+import { loadAssignmentProgress } from "@/lib/assignment-status";
 
 // 반별 현황판: 과제 미제출자 + 영상 미시청자. GET ?classId=
 export async function GET(request: NextRequest) {
@@ -33,42 +34,17 @@ export async function GET(request: NextRequest) {
   }));
   const studentIds = students.map((s) => s.id);
 
-  // 과제 + 제출자
-  const assignments = await prisma.assignment.findMany({
-    where: { classId, active: true },
-    include: {
-      submissions: {
-        where: { studentId: { in: studentIds } },
-        select: { studentId: true },
-      },
-    },
-    orderBy: { assignedAt: "desc" },
-  });
-  const assignmentRows = assignments.map((a) => {
-    const submitted = new Set(a.submissions.map((s) => s.studentId));
-    // 지정 학생 과제면 대상자만, 아니면 반 전체
-    let target = students;
-    if (a.studentIds) {
-      try {
-        const ids = JSON.parse(a.studentIds) as string[];
-        if (Array.isArray(ids) && ids.length > 0) {
-          const set = new Set(ids);
-          target = students.filter((s) => set.has(s.id));
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-    const missing = target.filter((s) => !submitted.has(s.id));
-    return {
-      id: a.id,
-      title: a.title,
-      dueAt: a.dueAt,
-      submittedCount: target.length - missing.length,
-      total: target.length,
-      missing,
-    };
-  });
+  // 과제 현황(제출·미제출·평균·확인 대기) — 대시보드 "오늘 할 일"과 같은 계산
+  const assignmentRows = (await loadAssignmentProgress({ id: classId })).map((a) => ({
+    id: a.id,
+    title: a.title,
+    dueAt: a.dueAt,
+    submittedCount: a.submittedCount,
+    total: a.total,
+    missing: a.missing,
+    avgRate: a.avgRate,
+    reviewCount: a.reviewCount,
+  }));
 
   // 영상 + 시청자
   const vAssigns = await prisma.videoAssignment.findMany({

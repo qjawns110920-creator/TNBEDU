@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getWrongNotes, updateWrongNote, type WrongNote } from "../lib/api";
-import PassageView from "../components/PassageView";
+import MathText from "../components/MathText";
+import { answerDisplay } from "../lib/math-preview";
 
 export default function WrongNotes({ onDone }: { onDone: () => void }) {
   const [notes, setNotes] = useState<WrongNote[]>([]);
@@ -60,13 +61,24 @@ export default function WrongNotes({ onDone }: { onDone: () => void }) {
             <div key={n.id} className="bg-white rounded-2xl p-4 shadow-sm">
               {n.question ? (
                 <>
-                  <p className="text-sm font-medium text-gray-800">
-                    {n.question.question}
-                  </p>
-                  {n.question.passage && (
-                    <div className="my-2">
-                      <PassageView passage={n.question.passage} questionType={n.question.questionType ?? ""} />
-                    </div>
+                  <div className="text-sm font-medium text-gray-800 leading-relaxed">
+                    <MathText text={n.question.question} />
+                  </div>
+                  {n.question.choices.length === 0 && (
+                    <p className="text-sm text-gray-700 mt-2">
+                      내 답:{" "}
+                      <b className="text-red-600">
+                        {n.selected ? <MathText text={answerDisplay(n.selected)} /> : "미응답"}
+                      </b>
+                      {n.question.correct && (
+                        <>
+                          {" "}· 정답:{" "}
+                          <b className="text-green-700">
+                            <MathText text={answerDisplay(n.question.correct)} />
+                          </b>
+                        </>
+                      )}
+                    </p>
                   )}
                   <div className="space-y-1 mt-2">
                     {n.question.choices.map((c) => {
@@ -94,9 +106,9 @@ export default function WrongNotes({ onDone }: { onDone: () => void }) {
                     })}
                   </div>
                   {n.question.explanation && (
-                    <p className="text-xs text-gray-500 mt-2 whitespace-pre-wrap">
-                      해설: {n.question.explanation}
-                    </p>
+                    <div className="text-xs text-gray-500 mt-2 whitespace-pre-wrap leading-relaxed">
+                      해설: <MathText text={n.question.explanation} />
+                    </div>
                   )}
                 </>
               ) : (

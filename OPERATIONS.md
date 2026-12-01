@@ -1,0 +1,80 @@
+# TNBMath 운영 준비 안내서
+
+TNBMath를 실제로 쓰려면 원장님 계정으로 아래 서비스를 만들어야 합니다. 영어 앱에서 쓰던 DB·키·Vercel 프로젝트는 **쓰지 않고** 모두 새로 만듭니다(인수인계서 6장).
+
+만든 값은 **이 문서나 대화창에 적지 마세요.** 마지막 단계에서 Vercel의 환경 변수 칸에만 넣습니다.
+
+## 한눈에 보기
+
+| 순서 | 서비스 | 하는 일 | 비용(대략) |
+|---|---|---|---|
+| 1 | Turso | 운영 DB | 무료 한도로 시작, 사용량이 늘면 유료 |
+| 2 | Cloudflare R2 | 문제 그림·매일 백업 저장 | 10GB까지 무료 수준 |
+| 3 | Anthropic | 문제 인식·AI 기능 | 쓴 만큼 |
+| 4 | (직접 만듦) | 로그인·알림용 비밀값 | 없음 |
+| 5 | Vercel | 관리자 앱·학생 앱 주소 | 무료로 시작 가능 |
+
+비용은 각 서비스 요금표를 기준으로 원장님이 확인해 주세요. 위 금액은 참고용입니다.
+
+---
+
+## 1. Turso (운영 DB)
+
+1. turso.tech에 가입하고 **Create Database**를 누릅니다. 이름은 `tnbmath`, 지역은 가까운 곳(예: Tokyo)을 고릅니다.
+2. DB 화면에서 두 값을 복사해 둡니다.
+   - **URL**: `libsql://`로 시작하는 주소 → `TURSO_DATABASE_URL`
+   - **Create Token**으로 만든 토큰 → `TURSO_AUTH_TOKEN`
+3. **빈 DB에 표 만들기**: Claude에게 "운영 DB 준비해 줘"라고 하면 `scripts/init-production-db.mjs`로 진행합니다. 이 스크립트는
+   - 표와 색인만 만들고, 데이터를 지우거나 바꾸지 않습니다(두 번 실행해도 안전).
+   - 영어 앱 DB에 잘못 연결하면 아무것도 하지 않고 멈춥니다.
+
+## 2. Cloudflare R2 (그림·백업 저장)
+
+1. Cloudflare에 가입하고 왼쪽 메뉴 **R2**에서 버킷을 만듭니다. 이름: `tnbmath`
+2. **R2 → Manage API Tokens → Create API Token**: 권한은 **Object Read & Write**, 대상은 `tnbmath` 버킷만.
+3. 만든 뒤 나오는 값을 복사합니다.
+   - Account ID → `R2_ACCOUNT_ID`
+   - Access Key ID → `R2_ACCESS_KEY_ID`
+   - Secret Access Key → `R2_SECRET_ACCESS_KEY` (이 화면에서 한 번만 보입니다)
+   - 버킷 이름 `tnbmath` → `R2_BUCKET`
+4. **오래된 백업 자동 삭제**: 버킷 **Settings → Object lifecycle rules**에서 규칙을 추가합니다. 접두사 `backups/`, **30일 뒤 삭제**. (문제 그림이 있는 `math-images/`에는 규칙을 걸지 마세요.)
+
+## 3. Anthropic (AI)
+
+1. console.anthropic.com에서 **TNBMath 전용 새 키**를 만듭니다(영어 앱 키와 따로 두면 비용을 따로 볼 수 있습니다) → `ANTHROPIC_API_KEY`
+2. 같은 화면에서 월 사용 한도를 정해 두면 예상치 못한 비용을 막을 수 있습니다.
+
+## 4. 직접 만드는 비밀값
+
+| 이름 | 만드는 법 |
+|---|---|
+| `AUTH_SECRET` | 32자 이상 아무 글자. PowerShell에서 `[guid]::NewGuid().ToString() + [guid]::NewGuid().ToString()` |
+| `CRON_SECRET` | 위와 같은 방법으로 다른 값 하나 더 |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | PowerShell에서 `npx.cmd web-push generate-vapid-keys` (Public/Private 두 줄이 나옵니다) |
+| `VAPID_SUBJECT` | `mailto:학원 대표 메일 주소` |
+| `SEED_ADMIN_USERNAME` | 첫 관리자 아이디(예: `admin`) |
+| `SEED_ADMIN_PASSWORD` | 첫 관리자 비밀번호. 12자 이상. **운영에서는 이 값이 없으면 관리자가 만들어지지 않습니다.** |
+
+## 5. Vercel (주소 만들기)
+
+프로젝트를 두 개 만들고, 각각 **Root Directory**를 다르게 정합니다. 올리는 방법(GitHub에 올리면 자동 반영 / 배포 명령으로 직접)은 원장님과 정한 뒤 이 칸에 적습니다. 인수인계서는 "배포 명령으로만"을 규칙으로 두고 있습니다.
+
+| 프로젝트 | Root Directory | 넣을 환경 변수 |
+|---|---|---|
+| `tnbmath` (선생님용) | `tnbmath` | 1~4의 값 모두: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `ANTHROPIC_API_KEY`, `AUTH_SECRET`, `CRON_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` |
+| `tnbmath-student` (학생용) | `tnbmath-student` | `VITE_API_BASE` = 선생님용 앱 주소(예: `https://tnbmath.vercel.app`) |
+
+- 환경 변수는 **Production**에 넣습니다.
+- 두 주소가 정해지면 Claude에게 알려 주세요. `scripts/deploy.mjs`의 운영 주소 칸에 넣습니다. 그 전에는 배포 스크립트가 일부러 멈춰 있습니다.
+- 매일 자동 작업(마감 알림 오전 9시 UTC, 백업 한국 시간 새벽 3시)은 `vercel.json`에 들어 있어 따로 설정할 필요가 없습니다.
+
+## 6. 첫 운영 점검표
+
+- [ ] 선생님용 주소에서 `SEED_ADMIN_USERNAME`/`PASSWORD`로 로그인된다
+- [ ] 관리 → 계정 관리에서 선생님 계정을 만들었다
+- [ ] 관리 → 반 편성에서 시범 반을 만들고 반 코드를 확인했다
+- [ ] 학생용 주소에서 반 코드로 학생 1명 가입했다
+- [ ] 문제은행에 PDF 1쪽을 올려 문제가 저장되고 그림이 보인다(R2 확인)
+- [ ] 학습지를 만들어 시범 반에 숙제로 냈고, 학생 앱에서 풀고 채점됐다
+- [ ] 다음 날 R2 `backups/` 폴더에 백업 파일이 생겼다
+- [ ] 관리 → 데이터 백업으로 손으로도 백업을 받아 안전한 곳에 보관했다

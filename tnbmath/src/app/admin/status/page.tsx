@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 interface ClassRow {
@@ -17,6 +18,8 @@ interface AssignmentStatus {
   title: string;
   dueAt: string | null;
   submittedCount: number;
+  avgRate?: number | null;
+  reviewCount?: number;
   total: number;
   missing: StudentMini[];
 }
@@ -160,6 +163,15 @@ export default function StatusPage() {
                       <span className="text-sm font-medium text-gray-800">{a.title}</span>
                       <span className="text-xs text-gray-500 flex items-center gap-3">
                         제출 {a.submittedCount}/{a.total}
+                        {a.avgRate != null && <span>평균 {a.avgRate}%</span>}
+                        {!!a.reviewCount && (
+                          <Link href="/review" className="text-amber-700 hover:underline">
+                            확인 필요 {a.reviewCount}
+                          </Link>
+                        )}
+                        <Link href={`/assignments/${a.id}/paper`} className="text-blue-600 hover:underline">
+                          학생별 점수·종이 답 입력
+                        </Link>
                         <button onClick={() => removeOne(a)} className="text-red-400 hover:text-red-600" title="이 과제 삭제">
                           삭제
                         </button>

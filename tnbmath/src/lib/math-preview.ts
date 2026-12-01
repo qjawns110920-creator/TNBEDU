@@ -1,0 +1,43 @@
+// 학생 앱(tnbmath-student/src/lib/math-preview.ts)과 같은 코드. 한쪽을 고치면 다른 쪽도 고친다(테스트가 둘 다 확인).
+// 학생이 친 답(2√3, 1/2, x^2, π …)을 수식(LaTeX)으로 바꿔 미리 보여 준다. 채점은 서버가 따로 한다.
+
+// 한 덩어리: 숫자·문자·√덩어리·괄호 묶음
+const ATOM = String.raw`(?:\d+(?:\.\d+)?|[a-zA-Zπ]|\\sqrt\{[^{}]*\}|\([^()]*\))`;
+
+function unwrap(s: string): string {
+  return s.startsWith("(") && s.endsWith(")") ? s.slice(1, -1) : s;
+}
+
+export function toLatexPreview(raw: string): string {
+  let s = raw.trim();
+  if (!s) return "";
+  s = s
+    .replace(/[−–—]/g, "-")
+    .replace(/<=/g, "≤")
+    .replace(/>=/g, "≥")
+    .replace(/루트/g, "√")
+    .replace(/파이/g, "π");
+  // √(…) / √3 / √x → \sqrt{…}
+  s = s.replace(/√\(([^()]*)\)/g, "\\sqrt{$1}").replace(/√(\d+(?:\.\d+)?|[a-zA-Zπ])/g, "\\sqrt{$1}");
+  // a/b → \frac{a}{b} (한 덩어리끼리)
+  const frac = new RegExp(`(${ATOM})\\/(${ATOM})`, "g");
+  for (let i = 0; i < 3; i++) s = s.replace(frac, (_m, a: string, b: string) => `\\frac{${unwrap(a)}}{${unwrap(b)}}`);
+  // 거듭제곱: x^2, x^(10) → x^{2}
+  s = s.replace(/\^\(([^()]*)\)/g, "^{$1}").replace(/\^(-?\d+|[a-zA-Z])/g, "^{$1}");
+  s = s
+    .replace(/π/g, "\\pi ")
+    .replace(/≤/g, "\\le ")
+    .replace(/≥/g, "\\ge ")
+    .replace(/≠/g, "\\ne ")
+    .replace(/\*/g, "\\times ")
+    .replace(/또는/g, "\\text{ 또는 }");
+  return s;
+}
+
+// 화면에 보여 줄 답(MathText에 넘길 글): 이미 $수식$이면 그대로, 한글이 섞였으면 글자 그대로
+// (한글을 수식 글꼴로 그리면 띄어쓰기가 사라진다), 그 밖에는 수식으로.
+export function answerDisplay(v: string): string {
+  if (!v) return "";
+  if (v.includes("$") || /[가-힣]/.test(v)) return v;
+  return `$${toLatexPreview(v)}$`;
+}

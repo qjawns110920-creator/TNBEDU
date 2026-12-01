@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import TodayPanel from "@/components/TodayPanel";
 
 export const dynamic = "force-dynamic";
 
@@ -144,6 +145,9 @@ export default async function Dashboard() {
 
   return (
     <div className="space-y-8">
+      {/* 오늘 할 일(확인할 답, 마감 지난 숙제 미제출, 곧 마감) */}
+      <TodayPanel />
+
       {/* 역할별 요약 */}
       {user?.role === "admin" && <AdminUnassigned />}
       {user?.role === "teacher" && user.sub && (

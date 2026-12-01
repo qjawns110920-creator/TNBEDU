@@ -138,16 +138,6 @@ export function getAssignments(): Promise<{ assignments: AssignmentRow[] }> {
   return authGet("/api/student/assignments");
 }
 
-export interface AssessmentItem {
-  orderNum: number;
-  questionId: string;
-  questionType: string;
-  points: number;
-  passage: string;
-  question: string;
-  choices: { label: string; text: string }[];
-  setId?: string | null;
-}
 
 export interface WorksheetSolveItem {
   itemId: string;
@@ -161,8 +151,8 @@ export interface WorksheetSolveItem {
 
 export interface AssessmentResponse {
   assignment: { id: string; title: string; dueAt: string | null };
-  type: "exam" | "worksheet";
-  items: AssessmentItem[] | WorksheetSolveItem[];
+  type: "worksheet";
+  items: WorksheetSolveItem[];
   fileUrl?: string | null;
   worksheetTitle?: string;
   timeLimit?: number | null; // 분
@@ -185,6 +175,7 @@ export interface ResultItem {
   maxPoints: number;
   writing: boolean;
   feedback: string | null;
+  review?: boolean; // 선생님 확인을 기다리는 주관식 답
   explanation?: string | null; // 틀린 문항의 해설
 }
 

@@ -1,6 +1,7 @@
 // 과제 채점·저장(학생 앱 제출과 선생님의 종이 답 입력이 같은 규칙을 쓴다)
 import { prisma } from "@/lib/db";
 import { isAnswerCorrect } from "@/lib/grading";
+import { gradeFreeAnswer } from "@/lib/math-answer";
 import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
 
 interface AnswerRow {
@@ -10,6 +11,7 @@ interface AnswerRow {
   isCorrect: boolean;
   points: number;
   feedback?: string | null;
+  needsReview: boolean;
 }
 
 // 응답용 문항별 결과(맞음/틀림/정답/획득점수/피드백)
@@ -24,6 +26,7 @@ export interface ResultItem {
   maxPoints: number;
   writing: boolean;
   feedback: string | null;
+  review: boolean; // 선생님 확인을 기다리는 답(학생 앱에 "확인 중"으로 보인다)
   explanation: string | null; // 틀린 문항에만 실어 준다(결과 화면에서 바로 복습)
 }
 
@@ -81,6 +84,7 @@ export function reconstructResults(
     isCorrect: boolean;
     points: number;
     feedback: string | null;
+    needsReview?: boolean;
   }[]
 ): ResultItem[] {
   const byRef = new Map(answers.map((a) => [a.refId, a]));
@@ -97,6 +101,7 @@ export function reconstructResults(
       maxPoints: m.maxPoints,
       writing: m.writing,
       feedback: a?.feedback ?? null,
+      review: a?.needsReview ?? false,
       explanation: a && !a.isCorrect ? m.explanation : null,
     };
   });
@@ -146,10 +151,17 @@ export async function gradeAndSave(
   for (const meta of metas) {
     totalPoints += meta.maxPoints;
     const selected = (selectedByRef.get(meta.refId) ?? "").trim();
-    const feedback: string | null = null;
-    // 정답 라벨과 정규화 비교(①/1/(1) 같은 표기 차이는 같게 본다)
-    const isCorrect = isAnswerCorrect(selected, meta.correct);
+    // 객관식: 번호 비교(①/1/(1) 같은 표기 차이는 같게 본다)
+    // 주관식: 값 비교(1/2 = 0.5, 2√3 = √12, x(x+2) = x²+2x …). 판단할 수 없으면 선생님 확인
+    const grade = meta.choice
+      ? isAnswerCorrect(selected, meta.correct)
+        ? "correct"
+        : "wrong"
+      : gradeFreeAnswer(selected, meta.correct);
+    const isCorrect = grade === "correct";
+    const needsReview = grade === "review";
     const points = isCorrect ? meta.maxPoints : 0;
+    const feedback: string | null = needsReview ? "선생님 확인 필요" : null;
 
     score += points;
     if (isCorrect) correctCount++;
@@ -160,6 +172,7 @@ export async function gradeAndSave(
       isCorrect,
       points,
       feedback,
+      needsReview,
     });
     results.push({
       refId: meta.refId,
@@ -172,6 +185,7 @@ export async function gradeAndSave(
       maxPoints: meta.maxPoints,
       writing: meta.writing,
       feedback,
+      review: needsReview,
       explanation: isCorrect ? null : meta.explanation,
     });
   }
@@ -210,7 +224,8 @@ export async function gradeAndSave(
 
   // 오답노트 자동 생성
   const wrongAnswers = await prisma.answer.findMany({
-    where: { submissionId: submission.id, isCorrect: false },
+    // 선생님 확인을 기다리는 답은 확인 뒤(틀림이면) 오답노트에 넣는다
+    where: { submissionId: submission.id, isCorrect: false, needsReview: false },
     select: { id: true },
   });
   if (wrongAnswers.length > 0) {

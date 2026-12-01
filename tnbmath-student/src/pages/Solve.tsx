@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { clearDraft, formatRemaining, loadDraft, saveDraft, startedAt } from "../lib/draft";
-import PassageView from "../components/PassageView";
 import MathText from "../components/MathText";
+import MathAnswerInput from "../components/MathAnswerInput";
+import { answerDisplay } from "../lib/math-preview";
 import {
   getAssessment,
   submitAnswers,
   getSubmissionResult,
-  type AssessmentItem,
   type WorksheetSolveItem,
   type GradeResult,
 } from "../lib/api";
@@ -21,14 +21,10 @@ interface Props {
 const CIRCLE = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
 
 export default function Solve({ assignmentId, title, initialDone, onDone }: Props) {
-  const [type, setType] = useState<"exam" | "worksheet">("exam");
-  const [examItems, setExamItems] = useState<AssessmentItem[]>([]);
   const [wsItems, setWsItems] = useState<WorksheetSolveItem[]>([]);
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Record<string, string>>({});
-  // 장문 세트에서 지문을 다시 펼쳐 본 문항
-  const [reopened, setReopened] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<GradeResult | null>(null);
   const [err, setErr] = useState("");
@@ -50,7 +46,6 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
           }
         }
         const d = await getAssessment(assignmentId);
-        setType(d.type);
         setTimeLimit(d.timeLimit ?? null);
         // 풀다 만 답이 있으면 되살린다
         const draft = loadDraft(assignmentId);
@@ -58,12 +53,8 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
           setSelected(draft);
           setRestored(Object.values(draft).filter((v) => v.trim()).length);
         }
-        if (d.type === "worksheet") {
-          setWsItems(d.items as WorksheetSolveItem[]);
-          setFileUrl(d.fileUrl ?? null);
-        } else {
-          setExamItems(d.items as AssessmentItem[]);
-        }
+        setWsItems(d.items);
+        setFileUrl(d.fileUrl ?? null);
       } catch (e) {
         setErr(e instanceof Error ? e.message : "불러오기 실패");
       } finally {
@@ -94,23 +85,17 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 시간이 다 된 순간 한 번만
   }, [remaining?.left]);
 
-  const total = type === "worksheet" ? wsItems.length : examItems.length;
+  const total = wsItems.length;
   const answeredCount = Object.values(selected).filter((v) => v.trim() !== "").length;
 
   async function submit() {
     setSubmitting(true);
     setErr("");
     try {
-      const answers =
-        type === "worksheet"
-          ? wsItems.map((it) => ({
-              questionId: it.itemId,
-              selected: selected[it.itemId] ?? "",
-            }))
-          : examItems.map((it) => ({
-              questionId: it.questionId,
-              selected: selected[it.questionId] ?? "",
-            }));
+      const answers = wsItems.map((it) => ({
+        questionId: it.itemId,
+        selected: selected[it.itemId] ?? "",
+      }));
       const r = await submitAnswers(assignmentId, answers);
       clearDraft(assignmentId);
       setResult(r);
@@ -171,34 +156,37 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                   <div
                     key={r.refId}
                     className={`rounded-xl p-3 border ${
-                      r.isCorrect
-                        ? "border-green-100 bg-green-50"
-                        : "border-red-100 bg-red-50"
+                      r.review
+                        ? "border-amber-200 bg-amber-50"
+                        : r.isCorrect
+                          ? "border-green-100 bg-green-50"
+                          : "border-red-100 bg-red-50"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium text-gray-800">
                         {r.label}{" "}
-                        <span
-                          className={
-                            r.isCorrect ? "text-green-600" : "text-red-500"
-                          }
-                        >
-                          {r.isCorrect ? "○ 정답" : "✕ 오답"}
-                        </span>
+                        {r.review ? (
+                          <span className="text-amber-700">선생님 확인 중</span>
+                        ) : (
+                          <span className={r.isCorrect ? "text-green-600" : "text-red-500"}>
+                            {r.isCorrect ? "○ 정답" : "✕ 오답"}
+                          </span>
+                        )}
                       </span>
                       <span className="text-xs font-semibold text-gray-600">
-                        {r.points}/{r.maxPoints}점
+                        {r.review ? `?/${r.maxPoints}점` : `${r.points}/${r.maxPoints}점`}
                       </span>
                     </div>
                     {!r.writing && (
                       <p className="text-xs text-gray-600 mt-1">
-                        내 답: <b>{r.selected || "미응답"}</b>
-                        {!r.isCorrect && r.correct && (
+                        내 답: <b>{r.selected ? <MathText text={answerDisplay(r.selected)} /> : "미응답"}</b>
+                        {!r.isCorrect && !r.review && r.correct && (
                           <>
-                            {" "}· 정답: <b className="text-green-700">{r.correct}</b>
+                            {" "}· 정답: <b className="text-green-700"><MathText text={answerDisplay(r.correct)} /></b>
                           </>
                         )}
+                        {r.review && <span className="block mt-1 text-amber-700">답을 자동으로 판단하지 못해 선생님이 확인하고 점수를 정해요.</span>}
                       </p>
                     )}
                     {r.writing && r.feedback && (
@@ -234,7 +222,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
           <div className="bg-white rounded-2xl p-6 text-center text-gray-400 text-sm shadow-sm">
             불러오는 중...
           </div>
-        ) : result ? null : type === "worksheet" && wsItems.some((it) => it.problemLatex) ? (
+        ) : result ? null : wsItems.some((it) => it.problemLatex) ? (
           // 문제은행으로 만든 학습지: 문제마다 카드(본문·그림·답)
           wsItems.map((it) => (
             <div key={it.itemId} className="bg-white rounded-2xl p-4 shadow-sm space-y-3">
@@ -270,16 +258,15 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                   })}
                 </div>
               ) : (
-                <input
+                <MathAnswerInput
                   value={selected[it.itemId] ?? ""}
-                  onChange={(e) => setSelected((p) => ({ ...p, [it.itemId]: e.target.value }))}
-                  placeholder="정답 입력(주관식)"
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                  onChange={(v) => setSelected((p) => ({ ...p, [it.itemId]: v }))}
+                  label={`${it.number}번 답`}
                 />
               )}
             </div>
           ))
-        ) : type === "worksheet" ? (
+        ) : (
           <>
             {/* 문제지 파일 */}
             {fileUrl ? (
@@ -325,96 +312,18 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                       })}
                     </div>
                   ) : (
-                    <input
-                      value={selected[it.itemId] ?? ""}
-                      onChange={(e) =>
-                        setSelected((p) => ({ ...p, [it.itemId]: e.target.value }))
-                      }
-                      placeholder="정답 입력(주관식)"
-                      className="flex-1 border border-gray-300 rounded-lg px-3 py-1.5 text-sm"
-                    />
+                    <div className="flex-1 min-w-0">
+                      <MathAnswerInput
+                        value={selected[it.itemId] ?? ""}
+                        onChange={(v) => setSelected((p) => ({ ...p, [it.itemId]: v }))}
+                        label={`${it.number}번 답`}
+                      />
+                    </div>
                   )}
                 </div>
               ))}
             </div>
           </>
-        ) : (
-          examItems.map((it, idx) => {
-            // 장문 세트: 앞 문항과 같은 세트면 지문을 다시 싣지 않는다
-            const prev = examItems[idx - 1];
-            const sameSet = !!it.setId && prev?.setId === it.setId;
-            const setStart = sameSet ? examItems.findIndex((x) => x.setId === it.setId) : -1;
-            return (
-            <div key={it.questionId} className="bg-white rounded-2xl p-4 shadow-sm">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="w-6 h-6 rounded-full bg-[#245B3E] text-white text-xs font-bold flex items-center justify-center">
-                  {it.orderNum}
-                </span>
-                <p className="text-sm font-medium text-gray-800">{it.question}</p>
-              </div>
-              {it.passage && sameSet && !reopened[it.questionId] ? (
-                <button
-                  onClick={() => setReopened((r) => ({ ...r, [it.questionId]: true }))}
-                  className="mb-3 text-xs text-[#245B3E] underline"
-                >
-                  지문은 {examItems[setStart]?.orderNum}번과 같아요 · 지문 다시 보기
-                </button>
-              ) : (
-                it.passage && <PassageView passage={it.passage} questionType={it.questionType} />
-              )}
-              {it.choices.length === 0 ? (
-                <div>
-                  <textarea
-                    value={selected[it.questionId] ?? ""}
-                    onChange={(e) =>
-                      setSelected((prev) => ({
-                        ...prev,
-                        [it.questionId]: e.target.value,
-                      }))
-                    }
-                    rows={4}
-                    placeholder="답안을 영어로 작성하세요 (서술형)"
-                    className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm leading-relaxed focus:border-[#245B3E] focus:ring-1 focus:ring-[#245B3E]"
-                  />
-                  <p className="mt-1 text-xs text-gray-400">
-                    서술형 문항입니다. 제출 시 AI가 자동 채점합니다.
-                  </p>
-                </div>
-              ) : (
-              <div className="space-y-2">
-                {it.choices.map((c) => {
-                  const on = selected[it.questionId] === c.label;
-                  return (
-                    <button
-                      key={c.label}
-                      onClick={() =>
-                        setSelected((prev) => ({ ...prev, [it.questionId]: c.label }))
-                      }
-                      className={`w-full text-left flex items-start gap-2 rounded-xl border px-3 py-2.5 text-sm transition-colors ${
-                        on
-                          ? "border-[#245B3E] bg-[#245B3E]/5 text-gray-900"
-                          : "border-gray-200 text-gray-700"
-                      }`}
-                    >
-                      <span
-                        className={`shrink-0 font-bold ${
-                          on ? "text-[#245B3E]" : "text-gray-400"
-                        }`}
-                      >
-                        {c.label}
-                      </span>
-                      {/* 마커전용 선지(어법/어휘/삽입: text가 ①~⑤)는 라벨과 중복이므로 숨김 */}
-                      {c.text && c.text.trim() !== c.label.trim() && (
-                        <span>{c.text}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              )}
-            </div>
-            );
-          })
         )}
       </main>
 

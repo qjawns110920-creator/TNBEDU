@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff, canAccessClass } from "@/lib/api-auth";
-import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
+import { recalcSubmission, syncWrongNote } from "@/lib/submission-recalc";
 
 // 제출 1건 로드 (답안 + 과제 문항 메타)
 function loadSubmission(id: string) {
@@ -135,52 +135,16 @@ export async function PATCH(
     const feedback =
       typeof edit.feedback === "string" ? edit.feedback : ans.feedback;
 
+    // 선생님이 정한 결과이므로 "확인 필요"도 함께 풀린다
     await prisma.answer.update({
       where: { id: ans.id },
-      data: { isCorrect, points, feedback },
+      data: { isCorrect, points, feedback, needsReview: false },
     });
-
-    // 오답노트 동기화
-    if (isCorrect) {
-      await prisma.wrongNote.deleteMany({ where: { answerId: ans.id } });
-    } else {
-      const exists = await prisma.wrongNote.findFirst({
-        where: { answerId: ans.id },
-      });
-      if (!exists) {
-        await prisma.wrongNote.create({
-          data: { studentId: sub.studentId, answerId: ans.id },
-        });
-      }
-    }
+    await syncWrongNote(ans.id, sub.studentId, isCorrect);
   }
 
-  // 재집계
-  const fresh = await prisma.answer.findMany({
-    where: { submissionId: sub.id },
-  });
-  const score = fresh.reduce((s, a) => s + a.points, 0);
-  const correctCount = fresh.filter((a) => a.isCorrect).length;
-  await prisma.submission.update({
-    where: { id: sub.id },
-    data: { score, correctCount },
-  });
-
-  // 성취도 스냅샷 갱신
-  const areaMap = await areaNamesForAnswers(
-    fresh.map((a) => ({ refId: a.refId, refType: a.refType }))
-  );
-  const breakdown = computeBreakdown(
-    fresh.map((a) => ({ refId: a.refId, isCorrect: a.isCorrect })),
-    areaMap
-  );
-  await prisma.achievementSnapshot.updateMany({
-    where: { submissionId: sub.id },
-    data: {
-      overallRate: breakdown.overall.rate,
-      byArea: JSON.stringify(breakdown.areas),
-    },
-  });
+  // 점수·성취도 다시 계산
+  const { score, correctCount } = await recalcSubmission(sub.id);
 
   return NextResponse.json({
     success: true,

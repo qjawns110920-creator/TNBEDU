@@ -43,7 +43,7 @@ export default function Login({ onSuccess, goRegister }: Props) {
           <div className="w-16 h-16 rounded-full bg-[#245B3E] text-white font-serif text-xl font-bold flex items-center justify-center mx-auto">
             T&amp;B
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mt-4">T&amp;BEDU 학습</h1>
+          <h1 className="text-2xl font-bold text-gray-900 mt-4">TNBMath</h1>
           <p className="text-sm text-gray-500 mt-1">로그인</p>
         </div>
 

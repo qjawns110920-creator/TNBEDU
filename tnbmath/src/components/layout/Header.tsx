@@ -17,6 +17,7 @@ const pageTitles: Record<string, string> = {
   "/admin/users": "계정 관리",
   "/admin/ai-usage": "AI 사용량",
   "/admin/backup": "데이터 백업",
+  "/review": "채점 확인",
 };
 
 interface Me {

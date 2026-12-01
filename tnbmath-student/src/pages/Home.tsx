@@ -99,7 +99,7 @@ export default function Home({
           <div className="w-8 h-8 rounded-full bg-white/15 font-serif text-sm font-bold flex items-center justify-center">
             T&amp;B
           </div>
-          <span className="font-semibold">T&amp;BEDU 학습</span>
+          <span className="font-semibold">TNBMath</span>
         </div>
         <div className="flex items-center gap-3">
           <button onClick={onNotifications} className="relative" aria-label="알림">

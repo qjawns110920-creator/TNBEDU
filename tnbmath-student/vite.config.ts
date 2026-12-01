@@ -18,9 +18,9 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,ico,png,svg,webmanifest}"],
       },
       manifest: {
-        name: "T&BEDU 학습",
-        short_name: "T&BEDU",
-        description: "T&BEDU 학생 학습 앱",
+        name: "TNBMath",
+        short_name: "TNBMath",
+        description: "T&BEDU 수학 학생 앱",
         lang: "ko",
         theme_color: "#245B3E",
         background_color: "#ffffff",
