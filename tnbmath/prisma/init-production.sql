@@ -1,7 +1,6 @@
--- TNBMath 운영 DB 첫 준비용 SQL (빈 Turso DB에 한 번 실행)
--- 만든 방법: npx prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script
+-- TNBMath 운영 DB 첫 준비용 SQL (빈 DB에 한 번 실행. 앱이 첫 로그인 때 자동으로도 실행한다)
+-- 만든 방법: npm run gen:init-sql (prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script)
 -- IF NOT EXISTS를 붙여 두 번 실행해도 안전하다. 데이터를 지우는 문장은 없다.
--- 실행: turso db shell <DB이름> < prisma/init-production.sql  (OPERATIONS.md 참고)
 
 -- CreateTable
 CREATE TABLE IF NOT EXISTS "User" (
@@ -440,3 +439,4 @@ CREATE INDEX IF NOT EXISTS "TeacherComment_studentId_idx" ON "TeacherComment"("s
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "AiUsage_createdAt_idx" ON "AiUsage"("createdAt");
+

@@ -24,9 +24,10 @@ TNBMath를 실제로 쓰려면 원장님 계정으로 아래 서비스를 만들
 2. DB 화면에서 두 값을 복사해 둡니다.
    - **URL**: `libsql://`로 시작하는 주소 → `TURSO_DATABASE_URL`
    - **Create Token**으로 만든 토큰 → `TURSO_AUTH_TOKEN`
-3. **빈 DB에 표 만들기**: Claude에게 "운영 DB 준비해 줘"라고 하면 `scripts/init-production-db.mjs`로 진행합니다. 이 스크립트는
-   - 표와 색인만 만들고, 데이터를 지우거나 바꾸지 않습니다(두 번 실행해도 안전).
+3. **빈 DB에 표 만들기는 따로 하지 않아도 됩니다.** 운영 주소에서 처음 로그인할 때 TNBMath가 빈 DB를 알아보고 표와 색인을 스스로 만듭니다(`src/lib/db-bootstrap.ts`).
+   - 표가 하나도 없을 때만 만들고, 데이터를 지우거나 바꾸지 않습니다.
    - 영어 앱 DB에 잘못 연결하면 아무것도 하지 않고 멈춥니다.
+   - 직접 만들고 싶으면 `scripts/init-production-db.mjs`로도 할 수 있습니다(같은 문장).
 
 ## 2. Cloudflare R2 (그림·백업 저장)
 

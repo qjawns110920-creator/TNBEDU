@@ -6,8 +6,11 @@ import {
   setSessionCookie,
   ensureSeedAdmin,
 } from "@/lib/auth";
+import { ensureSchema } from "@/lib/db-bootstrap";
 
 export async function POST(request: NextRequest) {
+  // 새 운영 DB면 표를 먼저 만들고(처음 한 번), 첫 관리자를 만든다
+  await ensureSchema();
   await ensureSeedAdmin();
 
   const { username, password } = await request.json();
