@@ -1,0 +1,44 @@
+# 자동 점검: 코드를 올릴 때마다 두 앱의 타입 검사·테스트·빌드를 돌린다.
+# main에 합치기 전에 이 점검이 통과해야 하고(GitHub 브랜치 보호),
+# Vercel도 이 점검이 통과한 뒤에만 운영에 반영한다(Deployment Checks). 설정 방법은 OPERATIONS.md.
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+jobs:
+  admin:
+    name: admin (typecheck + test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tnbmath
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tnbmath/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  student:
+    name: student (typecheck + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tnbmath-student
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tnbmath-student/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build

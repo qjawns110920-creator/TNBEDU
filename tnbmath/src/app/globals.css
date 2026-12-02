@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+
+  .print\:hidden {
+    display: none !important;
+  }
+
+  aside {
+    display: none !important;
+  }
+
+  /* 앱 상단 메뉴줄은 Header.tsx에서 print:hidden으로 숨긴다.
+     header 태그 전체를 숨기면 인쇄물(학습지)의 머리말까지 사라진다. */
+
+  main {
+    padding: 0 !important;
+  }
+}
