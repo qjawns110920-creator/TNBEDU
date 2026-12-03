@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { layoutProblemText } from "@/lib/problem-layout";
+import { layoutProblemText as studentLayout } from "../../tnbmath-student/src/lib/problem-layout";
+
+// 2026-12-03 운영에서 실제로 나온 AI 인식 결과(2009 9월 고1 명제 문제)
+const REAL =
+  "전체집합 $U$에 대하여 세 조건 $p, q, r$의 진리집합을 각각 $P, Q, R$라 하자. 명제 $p \\to q$, $\\sim p \\to q$, $\\sim p \\to r$가 참일 때, \\langle보기\\rangle에서 옳은 것만을 있는 대로 고른 것은?\n\n" +
+  "\\begin{tabular}{|l|}\\hline \\text{〈보기〉} \\\\ ㄱ. $Q-R^{C}=R$ \\\\ ㄴ. $P-R=\\varnothing$ \\\\ ㄷ. $Q-P\\subset R$ \\\\ \\hline \\end{tabular}\n\n" +
+  "① ㄱ ② ㄷ ③ ㄱ, ㄷ\n④ ㄴ, ㄷ ⑤ ㄱ, ㄴ, ㄷ";
+
+describe("문제 본문 배치(<보기> 상자)", () => {
+  it("실제 인식 결과: tabular를 <보기> 상자로, \\langle을 꺾쇠로", () => {
+    const b = layoutProblemText(REAL);
+    expect(b.map((x) => x.kind)).toEqual(["text", "box", "text"]);
+    const first = b[0] as { text: string };
+    expect(first.text).toContain("〈보기〉에서");
+    expect(first.text).not.toContain("\\langle");
+    expect(b[1]).toEqual({
+      kind: "box",
+      title: "보기",
+      lines: ["ㄱ. $Q-R^{C}=R$", "ㄴ. $P-R=\\varnothing$", "ㄷ. $Q-P\\subset R$"],
+    });
+    expect((b[2] as { text: string }).text).toBe("① ㄱ ② ㄷ ③ ㄱ, ㄷ\n④ ㄴ, ㄷ ⑤ ㄱ, ㄴ, ㄷ");
+  });
+
+  it("새 규칙 형식: <보기> 줄 + ㄱㄴㄷ 줄을 상자로", () => {
+    const b = layoutProblemText("다음 중 옳은 것은?\n<보기>\nㄱ. $a>0$\nㄴ. $b<0$\n① ㄱ ② ㄴ");
+    expect(b).toEqual([
+      { kind: "text", text: "다음 중 옳은 것은?" },
+      { kind: "box", title: "보기", lines: ["ㄱ. $a>0$", "ㄴ. $b<0$"] },
+      { kind: "text", text: "① ㄱ ② ㄴ" },
+    ]);
+  });
+
+  it("$$로 감싼 표, 수식 표시 없는 줄도 처리", () => {
+    const b = layoutProblemText("$$\\begin{tabular}{|c|}\\hline <보기> \\\\ ㄱ. x^2 \\geq 0 \\\\ \\hline\\end{tabular}$$");
+    expect(b).toEqual([{ kind: "box", title: "보기", lines: ["ㄱ. $x^2 \\geq 0$"] }]);
+  });
+
+  it("앞 수식의 $를 표 감싸개로 잘못 떼지 않는다", () => {
+    const b = layoutProblemText("값 $x$ \\begin{tabular}{l}ㄱ. $1$\\end{tabular} 그리고 $y$");
+    expect(b[0]).toEqual({ kind: "text", text: "값 $x$ " });
+    expect(b[2]).toEqual({ kind: "text", text: " 그리고 $y$" });
+  });
+
+  it("<보기>가 없는 보통 문제는 그대로", () => {
+    expect(layoutProblemText("$x^2=4$일 때 $x$의 값은?")).toEqual([{ kind: "text", text: "$x^2=4$일 때 $x$의 값은?" }]);
+    // 수식 안의 \langle은 KaTeX가 그리므로 건드리지 않는다
+    expect(layoutProblemText("$\\langle a \\rangle$")).toEqual([{ kind: "text", text: "$\\langle a \\rangle$" }]);
+  });
+
+  it("학생 앱 사본과 결과가 같다", () => {
+    expect(studentLayout(REAL)).toEqual(layoutProblemText(REAL));
+  });
+});
