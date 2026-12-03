@@ -15,11 +15,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const problem = await prisma.mathProblem.findUnique({
     where: { id },
-    select: { cropImageId: true, figureImageId: true },
+    select: { cropImageId: true, figureImageId: true, figureRedrawImageId: true },
   });
   if (!problem) return NextResponse.json({ error: "문제를 찾을 수 없습니다" }, { status: 404 });
 
-  const update: { cropImageId?: string; figureImageId?: string | null } = {};
+  const update: { cropImageId?: string; figureImageId?: string | null; figureRedrawImageId?: null; useFigureRedraw?: false } = {};
   const stale: string[] = [];
 
   for (const kind of ["crop", "figure"] as const) {
@@ -45,6 +45,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (kind === "crop") update.cropImageId = imageId;
     else update.figureImageId = imageId;
     if (prev) stale.push(prev);
+  }
+
+  // 원본 그림을 바꾸거나 빼면 그 그림을 보고 그린 새 그림도 함께 지운다(다시 그리기로 새로 만든다)
+  if ("figureImageId" in update && problem.figureRedrawImageId) {
+    update.figureRedrawImageId = null;
+    update.useFigureRedraw = false;
+    stale.push(problem.figureRedrawImageId);
   }
 
   const updated = await prisma.mathProblem.update({ where: { id }, data: update });

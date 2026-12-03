@@ -28,9 +28,9 @@ export async function deleteMathProblems(ids: string[]): Promise<{ removed: numb
 
   const rows = await prisma.mathProblem.findMany({
     where: { id: { in: targets } },
-    select: { id: true, cropImageId: true, figureImageId: true },
+    select: { id: true, cropImageId: true, figureImageId: true, figureRedrawImageId: true },
   });
-  const imageIds = rows.flatMap((r) => [r.cropImageId, r.figureImageId]).filter((x): x is string => !!x);
+  const imageIds = rows.flatMap((r) => [r.cropImageId, r.figureImageId, r.figureRedrawImageId]).filter((x): x is string => !!x);
   // 문제를 먼저 지우고, 그 문제의 잘라낸 그림(표 + R2 파일)을 지운다
   const res = await prisma.mathProblem.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
   await deleteMathImages(imageIds);

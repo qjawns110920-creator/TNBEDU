@@ -13,6 +13,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     headers: {
       "Content-Type": img.mime,
       "Cache-Control": "private, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      // AI가 그린 SVG는 정리한 뒤 저장하지만, 주소를 바로 열어도 스크립트가 돌지 않게 한 번 더 막는다
+      ...(img.mime === "image/svg+xml" ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } : {}),
     },
   });
 }

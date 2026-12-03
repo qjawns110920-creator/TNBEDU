@@ -20,7 +20,8 @@ function currentMode(): ImageStorageMode {
 export const STORAGE_UNAVAILABLE_MESSAGE = "그림 저장소(R2)가 설정되지 않아 그림을 저장할 수 없어요. 관리자에게 알려 주세요.";
 
 export function imageKey(id: string, mime: string): string {
-  return `math-images/${id}.${mime === "image/png" ? "png" : "jpg"}`;
+  const ext = mime === "image/png" ? "png" : mime === "image/svg+xml" ? "svg" : "jpg";
+  return `math-images/${id}.${ext}`;
 }
 
 // 저장할 그림(이미 검사를 마친 것)

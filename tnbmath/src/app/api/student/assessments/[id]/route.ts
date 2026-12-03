@@ -1,3 +1,4 @@
+import { effectiveFigureId } from "@/lib/figure-svg";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getStudentFromRequest } from "@/lib/student-auth";
@@ -64,12 +65,15 @@ export async function GET(
     // 문제은행으로 만든 학습지: 문제 본문(LaTeX)과 그림을 함께 보낸다(파일이 없으므로).
     // 학생 앱은 헤더 토큰으로 인증해 <img>로 보호된 그림을 직접 못 받으므로, 그림은 임시 주소나 data URL로 싣는다.
     const problemIds = (ws?.items ?? []).map((it) => it.mathProblemId).filter((x): x is string => !!x);
-    const problems = problemIds.length
-      ? await prisma.mathProblem.findMany({
-          where: { id: { in: problemIds } },
-          select: { id: true, problemLatex: true, figureImageId: true, sourceType: true },
-        })
-      : [];
+    // 그림은 "새 그림 쓰기"가 켜져 있으면 AI가 새로 그린 그림, 아니면 원본
+    const problems = (
+      problemIds.length
+        ? await prisma.mathProblem.findMany({
+            where: { id: { in: problemIds } },
+            select: { id: true, problemLatex: true, figureImageId: true, figureRedrawImageId: true, useFigureRedraw: true, sourceType: true },
+          })
+        : []
+    ).map((p) => ({ ...p, figureImageId: effectiveFigureId(p) }));
     // 교재 문제는 본문·그림을 보내지 않는다(종이로 풀고 답만 입력)
     const figureIds = problems
       .filter((p) => !hiddenFromStudents(p.sourceType))

@@ -1,3 +1,4 @@
+import { effectiveFigureId } from "@/lib/figure-svg";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
@@ -23,9 +24,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const ids = worksheet.items.map((it) => it.mathProblemId).filter((x): x is string => !!x);
   const problems = await prisma.mathProblem.findMany({
     where: { id: { in: ids } },
-    select: { id: true, problemLatex: true, figureImageId: true, solution: true },
+    select: { id: true, problemLatex: true, figureImageId: true, figureRedrawImageId: true, useFigureRedraw: true, solution: true },
   });
-  const byId = new Map(problems.map((p) => [p.id, p]));
+  // 그림은 "새 그림 쓰기"가 켜져 있으면 AI가 새로 그린 그림, 아니면 원본
+  const byId = new Map(problems.map((p) => [p.id, { ...p, figureImageId: effectiveFigureId(p) }]));
 
   return NextResponse.json({
     worksheet: { id: worksheet.id, title: worksheet.title, grade: worksheet.grade, source: worksheet.source },

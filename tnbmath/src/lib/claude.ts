@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import type { AiKind } from "@/lib/ai-cost";
+import { sanitizeSvg } from "@/lib/figure-svg";
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -208,4 +209,48 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
       figureBox: parseBox(p.figureBox),
     }));
   return { problems };
+}
+
+// 문제 그림(잘라 낸 원본 이미지)을 보고 인쇄용 깨끗한 SVG로 새로 그린다.
+// 답은 JSON이 아니라 SVG 글자 그대로 받는다(따옴표가 많아 JSON으로 감싸면 자주 깨짐).
+// 돌려주기 전에 sanitizeSvg로 허용된 도형·글자만 남긴다. 2번 해도 못 쓰면 오류.
+export async function redrawFigure(input: {
+  base64: string;
+  mediaType: "image/png" | "image/jpeg";
+  problemLatex?: string;
+  note?: string;
+}): Promise<string> {
+  const instruction = `이 이미지는 한국 고등학교 수학 문제에 딸린 그림(그래프·도형·표)입니다. 이 그림을 시험지에 인쇄할 깨끗한 SVG로 새로 그리세요.
+${input.problemLatex ? `참고용 문제 본문(그래프 식·길이·각도 확인용. 그림에 없는 내용을 더 그리지는 말 것):\n${input.problemLatex.slice(0, 2000)}\n` : ""}
+그리는 규칙
+- 원본에 있는 것만 같은 배치·비율로 그린다. 답이나 풀이, 원본에 없는 점·선·글자를 더하지 않는다.
+- 함수 그래프: 좌표축(끝에 화살표), 원점 O, 축 이름 x·y, 눈금 숫자, 점근선·점선을 원본대로. 문제 본문에 식이 있으면 그 식으로 좌표를 계산해 곡선을 정확히 그린다(path 또는 점을 촘촘히 찍은 polyline). 식이 없으면 원본 모양을 따라 매끄럽게 그린다.
+- 도형: 길이 비율과 각도를 원본대로, 직각 표시·같은 길이 표시·호 표시도 그대로. 색칠된 영역은 연한 회색(#d9d9d9).
+- 표: rect·line과 text로 칸을 그린다.
+- 검은 선, 흰 바탕(배경 사각형 넣지 말 것). 주요 선 stroke-width 1.5, 축 1.2, 보조선은 stroke-dasharray="4 3".
+- 글자: 변수·점 이름은 font-family="Times New Roman, serif" font-style="italic", 숫자는 기울이지 않는다. 글자 크기 16 안팎. 아래첨자·위첨자는 tspan에 baseline-shift="sub"/"super"와 작은 font-size. 그리스 문자·기호는 유니코드 글자(θ, π, ∠, ′)로 쓴다.
+- viewBox는 원본 가로세로 비율을 따르고 가로 400~600으로 잡는다. 글자가 잘리지 않게 여백을 둔다.
+- 쓸 수 있는 태그: svg, g, defs, marker, line, polyline, polygon, path, circle, ellipse, rect, text, tspan. style 태그·class·foreignObject·image·script는 쓰지 않는다(속성으로 직접 지정).
+${input.note ? `- 선생님 요청(가장 우선): ${input.note.slice(0, 500)}\n` : ""}SVG 하나만 출력한다(<svg 로 시작해 </svg>로 끝남, 설명 글 금지).`;
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const message = await client.messages.create({
+      model: AI_MODEL,
+      max_tokens: 12000,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: input.mediaType, data: input.base64 } },
+            { type: "text", text: instruction },
+          ],
+        },
+      ],
+    });
+    await logUsage("figureRedraw", message);
+    const block = message.content.find((b) => b.type === "text");
+    const svg = sanitizeSvg(block?.type === "text" ? block.text : "");
+    if (svg) return svg;
+  }
+  throw new Error("AI가 그림을 그리지 못했어요. 잠시 뒤 '다시 그리기'를 눌러 주세요.");
 }
