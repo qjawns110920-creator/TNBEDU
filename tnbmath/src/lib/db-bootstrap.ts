@@ -1,5 +1,6 @@
 // 빈 운영 DB 자동 준비: 첫 로그인 때 표가 하나도 없으면 표·색인을 만든다.
-// - 표가 이미 있으면 아무것도 하지 않는다(구조 변경은 인수인계서 4장 순서대로 사람이 한다).
+// - 표가 이미 있으면 새로 생긴 "칸"만 덧붙인다(ADDED_COLUMNS 목록. ADD COLUMN만 — 기존 데이터는 그대로).
+//   그 밖의 구조 변경은 인수인계서 4장 순서대로 사람이 한다.
 // - 영어 앱 DB(Question·Passage 표가 있음)에 잘못 연결되면 아무것도 하지 않고 멈춘다.
 // - 실행하는 문장은 모두 CREATE ... IF NOT EXISTS뿐이다(지우거나 바꾸는 문장 없음).
 import { prisma } from "@/lib/db";
@@ -14,6 +15,32 @@ export function planBootstrap(tables: string[]): BootstrapPlan {
   return "create";
 }
 
+// 운영 DB가 이미 만들어진 뒤에 추가된 칸들. 여기에는 "덧붙이기"만 적는다(지우기·바꾸기 금지).
+// 새 칸은 꼭 NULL 허용이거나 DEFAULT가 있어야 한다(기존 줄에 값이 없으므로).
+export const ADDED_COLUMNS: { table: string; column: string; type: string }[] = [
+  { table: "MathProblem", column: "figureRedrawImageId", type: "TEXT" },
+  { table: "MathProblem", column: "useFigureRedraw", type: "BOOLEAN NOT NULL DEFAULT false" },
+];
+
+// 순수 함수: 표마다 지금 있는 칸 이름을 받아 덧붙일 문장을 만든다(표가 없으면 건너뜀)
+export function planAddColumns(existing: Record<string, string[]>): string[] {
+  return ADDED_COLUMNS.filter((c) => existing[c.table] && !existing[c.table].includes(c.column)).map(
+    (c) => `ALTER TABLE "${c.table}" ADD COLUMN "${c.column}" ${c.type}`
+  );
+}
+
+async function addMissingColumns() {
+  const existing: Record<string, string[]> = {};
+  for (const table of new Set(ADDED_COLUMNS.map((c) => c.table))) {
+    const cols = await prisma.$queryRawUnsafe<{ name: string }[]>(`PRAGMA table_info("${table}")`);
+    if (cols.length) existing[table] = cols.map((c) => c.name);
+  }
+  for (const s of planAddColumns(existing)) {
+    console.log(`DB에 새 칸을 덧붙입니다: ${s}`);
+    await prisma.$executeRawUnsafe(s);
+  }
+}
+
 let done: Promise<void> | null = null;
 
 export function ensureSchema(): Promise<void> {
@@ -26,7 +53,7 @@ export function ensureSchema(): Promise<void> {
       if (plan === "refuse") {
         throw new Error("영어 앱 DB에 연결된 것 같습니다(Question/Passage 표가 있음). TURSO_DATABASE_URL을 확인하세요.");
       }
-      if (plan === "ready") return;
+      if (plan === "ready") return addMissingColumns();
       console.log(`빈 DB를 발견해 표를 만듭니다(${INIT_STATEMENTS.length}개 문장)`);
       for (const s of INIT_STATEMENTS) await prisma.$executeRawUnsafe(s);
     })().catch((e) => {
