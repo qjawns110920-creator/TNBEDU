@@ -49,6 +49,28 @@ describe("문제 본문 배치(<보기> 상자)", () => {
     expect(layoutProblemText("$\\langle a \\rangle$")).toEqual([{ kind: "text", text: "$\\langle a \\rangle$" }]);
   });
 
+  it("실제 인식 결과 2: \\begin{center}\\textbf{〈보 기〉} + 한 줄에 ㄱㄴㄷ", () => {
+    const t =
+      "전체집합 $U$의 공집합이 아닌 세 부분집합 $P, Q, R$가 각각 세 조건 $p, q, r$의 진리집합이라 하자. $P \\cap Q = P$, $R^C \\cup Q = U$일 때, 참인 명제만을 \\langle보기\\rangle에서 있는 대로 고른 것은?\n\n" +
+      "\\begin{center}\\textbf{〈보 기〉}\\end{center}\n\nㄱ. $p \\to q$ \\qquad ㄴ. $r \\to q$ \\qquad ㄷ. $p \\to \\sim r$\n\n" +
+      "① ㄱ \\qquad ② ㄷ \\qquad ③ ㄱ, ㄴ\n\n④ ㄴ, ㄷ \\qquad ⑤ ㄱ, ㄴ, ㄷ";
+    const b = layoutProblemText(t);
+    expect(b.map((x) => x.kind)).toEqual(["text", "box", "text"]);
+    expect((b[0] as { text: string }).text).toMatch(/〈보기〉에서 있는 대로 고른 것은\?$/);
+    const box = b[1] as { title: string; lines: string[] };
+    expect(box.title).toBe("보기");
+    expect(box.lines.map((l) => l.replace(/\s+/g, " "))).toEqual(["ㄱ. $p \\to q$ ㄴ. $r \\to q$ ㄷ. $p \\to \\sim r$"]);
+    const choices = (b[2] as { text: string }).text;
+    expect(choices).not.toMatch(/\\/);
+    expect(choices).toContain("① ㄱ");
+  });
+
+  it("수식 밖 명령: 꾸밈은 글자만, 기호는 글자로, 범위 물결표는 그대로", () => {
+    expect(layoutProblemText("\\textbf{굵게} \\underline{밑줄} 3~5쪽, 명제 p \\to q")).toEqual([
+      { kind: "text", text: "굵게 밑줄 3~5쪽, 명제 p →q" },
+    ]);
+  });
+
   it("학생 앱 사본과 결과가 같다", () => {
     expect(studentLayout(REAL)).toEqual(layoutProblemText(REAL));
   });

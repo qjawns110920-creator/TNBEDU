@@ -166,6 +166,8 @@ CREATE TABLE IF NOT EXISTS "MathProblem" (
     "sourcePage" INTEGER,
     "cropImageId" TEXT,
     "figureImageId" TEXT,
+    "figureRedrawImageId" TEXT,
+    "useFigureRedraw" BOOLEAN NOT NULL DEFAULT false,
     "typeCode" TEXT,
     "dupKey" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

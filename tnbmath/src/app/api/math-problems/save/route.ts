@@ -4,11 +4,12 @@ import { requireStaff } from "@/lib/api-auth";
 import { decodeMathImage, type MathImageInput } from "@/lib/math-image";
 import { assertImageStorage, storeMathImage } from "@/lib/math-image-store";
 import { duplicateKey } from "@/lib/math-duplicate";
+import { svgToStoredImage } from "@/lib/figure-svg";
 import { SOURCE_TYPES } from "@/lib/content-policy";
 
 // 업로드로 인식한 문항 중 선생님이 고른 것 하나를 은행에 저장(문제 + 잘라 둔 원본·그림 함께).
 // body: { source?, sourceType?, grade?, page?, problem: { number?, problemLatex, solution?, unit?, difficulty? },
-//         crop?: Img, figure?: Img }
+//         crop?: Img, figure?: Img, figureRedraw?: string(SVG), useFigureRedraw?: boolean }
 // 한 번에 한 문항씩 보낸다(요청 크기 제한 4.5MB 안에 그림 두 장이 들어가게).
 const DIFFICULTIES = ["하", "중", "상", "킬러"];
 
@@ -36,6 +37,13 @@ export async function POST(request: NextRequest) {
     images.push({ kind, data: d });
   }
 
+  // AI가 새로 그린 그림(SVG). 원본 그림이 있을 때만 받는다. 브라우저가 보낸 글자도 다시 정리한다
+  let redraw: ReturnType<typeof svgToStoredImage> = null;
+  if (typeof body.figureRedraw === "string" && images.some((i) => i.kind === "figure")) {
+    redraw = svgToStoredImage(body.figureRedraw);
+    if (!redraw) return NextResponse.json({ error: "새로 그린 그림 형식이 올바르지 않아요" }, { status: 400 });
+  }
+
   if (images.length > 0) {
     try {
       assertImageStorage();
@@ -46,11 +54,15 @@ export async function POST(request: NextRequest) {
 
   const source = text(body.source);
   const problem = await prisma.$transaction(async (tx) => {
-    const ids: { cropImageId?: string; figureImageId?: string } = {};
+    const ids: { cropImageId?: string; figureImageId?: string; figureRedrawImageId?: string; useFigureRedraw?: boolean } = {};
     for (const img of images) {
       const imageId = await storeMathImage(img.data, tx);
       if (img.kind === "crop") ids.cropImageId = imageId;
       else ids.figureImageId = imageId;
+    }
+    if (redraw) {
+      ids.figureRedrawImageId = await storeMathImage(redraw, tx);
+      ids.useFigureRedraw = body.useFigureRedraw === true;
     }
     const difficulty = text(p.difficulty);
     return tx.mathProblem.create({

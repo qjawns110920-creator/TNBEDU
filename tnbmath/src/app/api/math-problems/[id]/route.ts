@@ -16,23 +16,31 @@ export async function PATCH(
   const { id } = await params;
   const body = await request.json().catch(() => ({}));
 
-  const data: Record<string, string | null> = {};
+  const data: Record<string, string | boolean | null> = {};
   for (const f of ["source", "sourceType", "grade", "unit", "difficulty", "problemLatex", "answer", "answerLatex", "solution", "typeCode"] as const) {
     if (typeof body[f] === "string") data[f] = body[f].trim() || null;
   }
+  // "새 그림 쓰기" 켜기·끄기: 새 그림이 있을 때만 켤 수 있다
+  if (typeof body.useFigureRedraw === "boolean") {
+    if (body.useFigureRedraw) {
+      const cur = await prisma.mathProblem.findUnique({ where: { id }, select: { figureRedrawImageId: true } });
+      if (!cur?.figureRedrawImageId) return NextResponse.json({ error: "새로 그린 그림이 없어요" }, { status: 400 });
+    }
+    data.useFigureRedraw = body.useFigureRedraw;
+  }
   // 출처 종류는 정해진 값만(학생 앱 공개 여부가 이 값으로 정해진다)
-  if (data.sourceType && !(SOURCE_TYPES as readonly string[]).includes(data.sourceType)) {
+  if (typeof data.sourceType === "string" && !(SOURCE_TYPES as readonly string[]).includes(data.sourceType)) {
     return NextResponse.json({ error: `출처 종류는 ${SOURCE_TYPES.join("·")} 중 하나예요` }, { status: 400 });
   }
   // 유형 코드는 코드표에 있는 것만(오타로 엉뚱한 코드가 저장되지 않게)
-  if (data.typeCode && !findMathType(data.typeCode)) {
+  if (typeof data.typeCode === "string" && !findMathType(data.typeCode)) {
     return NextResponse.json({ error: `유형코드표에 없는 코드예요: ${data.typeCode}` }, { status: 400 });
   }
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "변경할 내용이 없습니다" }, { status: 400 });
   }
   // 본문을 고치면 중복 검사용 글자도 다시 만든다
-  if (data.problemLatex) data.dupKey = duplicateKey(data.problemLatex);
+  if (typeof data.problemLatex === "string") data.dupKey = duplicateKey(data.problemLatex);
   const problem = await prisma.mathProblem.update({ where: { id }, data });
   return NextResponse.json({ problem });
 }

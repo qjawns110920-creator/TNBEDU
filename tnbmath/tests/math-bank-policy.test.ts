@@ -17,6 +17,7 @@ describe("그림 저장 위치", () => {
   it("R2 파일 이름은 형식에 맞는 확장자", () => {
     expect(imageKey("abc", "image/png")).toBe("math-images/abc.png");
     expect(imageKey("abc", "image/jpeg")).toBe("math-images/abc.jpg");
+    expect(imageKey("abc", "image/svg+xml")).toBe("math-images/abc.svg");
   });
 });
 

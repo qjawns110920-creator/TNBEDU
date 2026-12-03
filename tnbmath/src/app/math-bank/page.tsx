@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import MathText from "@/components/MathText";
 import FigureCropper from "@/components/math/FigureCropper";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
+import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/math/FigureRedrawPanel";
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
 import { cropToJpeg, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
@@ -23,8 +24,21 @@ interface MathProblem {
   solution: string | null;
   cropImageId: string | null;
   figureImageId: string | null;
+  figureRedrawImageId: string | null; // AI가 새로 그린 그림
+  useFigureRedraw: boolean; // 켜져 있으면 인쇄·학생 앱에 새 그림을 쓴다
   typeCode: string | null;
 }
+
+// AI가 새로 그린 그림(확인 목록용, 아직 저장 전)
+interface DraftRedraw {
+  status: RedrawStatus;
+  svg: string | null;
+  error: string | null;
+  use: boolean;
+}
+
+// 한 번에 그리는 그림 수(너무 많이 동시에 보내면 AI 쪽에서 거절될 수 있다)
+const REDRAW_CONCURRENCY = 3;
 
 type Box = [number, number, number, number];
 
@@ -53,6 +67,7 @@ interface Draft {
   difficulty: string | null;
   crop: EncodedImage | null;
   figure: EncodedImage | null;
+  redraw?: DraftRedraw;
   checked: boolean;
   duplicate?: { id: string; label: string; similarity: number } | null; // 이미 은행에 있는 같은 문제
 }
@@ -110,6 +125,48 @@ export default function MathBankPage() {
   const [savingDrafts, setSavingDrafts] = useState(false);
   const [draftOriginal, setDraftOriginal] = useState<Record<string, boolean>>({});
 
+  // 그림 새로 그리기(확인 목록): 순서대로 줄 세워 REDRAW_CONCURRENCY개씩 그린다
+  const redrawQueue = useRef<(() => Promise<void>)[]>([]);
+  const redrawActive = useRef(0);
+  function pumpRedraw() {
+    while (redrawActive.current < REDRAW_CONCURRENCY && redrawQueue.current.length > 0) {
+      const job = redrawQueue.current.shift()!;
+      redrawActive.current++;
+      job().finally(() => {
+        redrawActive.current--;
+        pumpRedraw();
+      });
+    }
+  }
+  function patchDraftRedraw(key: string, patch: Partial<DraftRedraw>) {
+    setDrafts((list) =>
+      list.map((x) =>
+        x.key === key
+          ? { ...x, redraw: { ...(x.redraw ?? { status: "idle", svg: null, error: null, use: false }), ...patch } }
+          : x
+      )
+    );
+  }
+  function redrawDraft(key: string, figure: EncodedImage, problemLatex: string, note?: string) {
+    // 새로 그리면 선생님이 다시 확인해야 하므로 "새 그림 쓰기"는 끈다
+    patchDraftRedraw(key, { status: "drawing", error: null, use: false });
+    redrawQueue.current.push(async () => {
+      try {
+        const res = await fetch("/api/math-problems/redraw", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ figure, problemLatex, note }),
+        });
+        const r = await res.json().catch(() => ({}));
+        if (!res.ok || !r.svg) throw new Error(r.error || "그리지 못했어요");
+        patchDraftRedraw(key, { status: "done", svg: r.svg });
+      } catch (e) {
+        patchDraftRedraw(key, { status: "error", error: e instanceof Error ? e.message : "그리지 못했어요" });
+      }
+    });
+    pumpRedraw();
+  }
+
   // 저장 안 한 인식 결과가 있으면 창을 닫거나 새로 고칠 때 한 번 묻는다(AI로 다시 읽어야 하므로)
   useEffect(() => {
     if (drafts.length === 0 && !ingesting) return;
@@ -134,6 +191,38 @@ export default function MathBankPage() {
   const [showOriginal, setShowOriginal] = useState<Record<string, boolean>>({});
   const [cropping, setCropping] = useState<MathProblem | null>(null);
   const [editing, setEditing] = useState<MathProblem | null>(null);
+  // 저장된 문제의 그림 다시 그리기 진행 상태
+  const [bankRedraw, setBankRedraw] = useState<Record<string, { status: RedrawStatus; error: string | null }>>({});
+
+  function replaceProblem(updated: MathProblem) {
+    setProblems((list) => list.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)));
+  }
+  async function redrawSaved(id: string, note?: string) {
+    setBankRedraw((s) => ({ ...s, [id]: { status: "drawing", error: null } }));
+    try {
+      const res = await fetch(`/api/math-problems/${id}/redraw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+      const r = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(r.error || "그리지 못했어요");
+      replaceProblem(r.problem);
+      setBankRedraw((s) => ({ ...s, [id]: { status: "done", error: null } }));
+    } catch (e) {
+      setBankRedraw((s) => ({ ...s, [id]: { status: "error", error: e instanceof Error ? e.message : "그리지 못했어요" } }));
+    }
+  }
+  async function setUseRedraw(id: string, use: boolean) {
+    const res = await fetch(`/api/math-problems/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ useFigureRedraw: use }),
+    });
+    const r = await res.json().catch(() => ({}));
+    if (!res.ok) return alert(r.error || "바꾸지 못했어요");
+    replaceProblem(r.problem);
+  }
 
   useEffect(() => {
     setSelected(loadSelection());
@@ -222,6 +311,8 @@ export default function MathBankPage() {
           const drafts = found0.map((d) => (dups[d.key] ? { ...d, duplicate: dups[d.key], checked: false } : d));
           found += drafts.length;
           setDrafts((d) => [...d, ...drafts]);
+          // 그림이 있는 문제는 AI가 바로 새로 그린다(이미 은행에 있는 문제는 비용을 아끼려고 건너뜀 → 필요하면 버튼으로)
+          for (const d of drafts) if (d.figure && !d.duplicate) redrawDraft(d.key, d.figure, d.problemLatex);
         } catch (e) {
           console.warn(`쪽 ${page} 인식 실패`, e);
           failed.push(page);
@@ -245,6 +336,13 @@ export default function MathBankPage() {
   async function saveDrafts() {
     const targets = drafts.filter((d) => d.checked);
     if (targets.length === 0) return;
+    const stillDrawing = targets.filter((d) => d.redraw?.status === "drawing").length;
+    if (
+      stillDrawing > 0 &&
+      !confirm(`아직 그림을 그리는 중인 문제가 ${stillDrawing}개 있어요.
+지금 저장하면 그 문제는 원본 그림만 저장돼요(나중에 문제은행에서 다시 그릴 수 있어요). 저장할까요?`)
+    )
+      return;
     setSavingDrafts(true);
     let ok = 0;
     const errors: string[] = [];
@@ -268,6 +366,8 @@ export default function MathBankPage() {
             },
             crop: d.crop ?? undefined,
             figure: d.figure ?? undefined,
+            figureRedraw: d.redraw?.status === "done" && d.redraw.svg ? d.redraw.svg : undefined,
+            useFigureRedraw: d.redraw?.status === "done" && d.redraw.use,
           }),
         });
         if (res.ok) {
@@ -534,11 +634,14 @@ export default function MathBankPage() {
                   <MathText text={d.problemLatex} />
                 </div>
                 {d.figure && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={`data:${d.figure.mime};base64,${d.figure.base64}`}
-                    alt="문제 그림"
-                    className="max-h-56 border border-gray-100 rounded"
+                  <FigureRedrawPanel
+                    originalSrc={`data:${d.figure.mime};base64,${d.figure.base64}`}
+                    redrawSrc={d.redraw?.svg ? svgDataUrl(d.redraw.svg) : null}
+                    status={d.redraw?.status ?? "idle"}
+                    error={d.redraw?.error}
+                    useRedraw={!!d.redraw?.use}
+                    onToggleUse={(v) => patchDraftRedraw(d.key, { use: v })}
+                    onRedraw={(note) => redrawDraft(d.key, d.figure!, d.problemLatex, note)}
                   />
                 )}
                 {draftOriginal[d.key] && d.crop && (
@@ -680,12 +783,14 @@ export default function MathBankPage() {
                     <MathText text={p.problemLatex} />
                   </div>
                   {p.figureImageId && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={`/api/math-images/${p.figureImageId}`}
-                      alt="문제 그림"
-                      className="max-h-56 border border-gray-100 rounded"
-                      loading="lazy"
+                    <FigureRedrawPanel
+                      originalSrc={`/api/math-images/${p.figureImageId}`}
+                      redrawSrc={p.figureRedrawImageId ? `/api/math-images/${p.figureRedrawImageId}` : null}
+                      status={bankRedraw[p.id]?.status ?? (p.figureRedrawImageId ? "done" : "idle")}
+                      error={bankRedraw[p.id]?.error}
+                      useRedraw={p.useFigureRedraw && !!p.figureRedrawImageId}
+                      onToggleUse={(v) => setUseRedraw(p.id, v)}
+                      onRedraw={(note) => redrawSaved(p.id, note)}
                     />
                   )}
                   {showOriginal[p.id] && p.cropImageId && (

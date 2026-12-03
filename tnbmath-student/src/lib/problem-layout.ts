@@ -19,18 +19,30 @@ function mapOutsideMath(text: string, fn: (s: string) => string): string {
   return out + fn(text.slice(last));
 }
 
-// \text{...} 껍질 벗기기(중첩 없는 경우)
-function unwrapText(s: string): string {
-  return s.replace(/\\(?:text|textrm|mathrm)\s*\{([^{}]*)\}/g, "$1");
-}
+// 수식 밖에 잘못 나온 기호 명령 → 글자
+const SYMBOLS: Record<string, string> = {
+  sim: "∼", to: "→", rightarrow: "→", Rightarrow: "⇒", Leftrightarrow: "⇔", cap: "∩", cup: "∪",
+  subset: "⊂", subseteq: "⊆", supset: "⊃", in: "∈", notin: "∉", varnothing: "∅", emptyset: "∅",
+  le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", times: "×", cdot: "·", pm: "±",
+  circ: "°", triangle: "△", angle: "∠", pi: "π", infty: "∞", cdots: "⋯", ldots: "…", dots: "…",
+};
 
-// 수식 밖에 남은 꺾쇠·공백 명령을 글자로 바꾼다.
+// 수식 밖에 남은 LaTeX 문서 명령을 화면용 글자로 바꾼다.
+// (AI가 \begin{center}, \textbf{...}, \quad, \\ 같은 문서 명령을 섞어 쓰는 경우가 있다)
 function cleanPlain(s: string): string {
-  return unwrapText(s)
+  let t = s
     .replace(/\\langle\s*/g, "〈")
     .replace(/\s*\\rangle/g, "〉")
-    .replace(/\\(?:quad|qquad)\b/g, " ")
-    .replace(/\\hline\b/g, "");
+    .replace(/\\begin\{[a-zA-Z*]+\}(?:\[[^\]]*\])?|\\end\{[a-zA-Z*]+\}/g, "\n")
+    .replace(/\\\\(?:\[[^\]]*\])?|\\newline\b|\\par\b/g, "\n")
+    .replace(/\\qquad\b/g, "    ")
+    .replace(/\\quad\b|\\[,;: ]/g, " ")
+    .replace(/\\[hv]space\*?\{[^{}]*\}/g, " ")
+    .replace(/\\(?:hline|noindent|centering|medskip|smallskip|bigskip|vfill|hfill)\b/g, "");
+  // \textbf{X}, \underline{X} 같은 글자 꾸밈 명령은 안쪽 글자만 남긴다(안쪽부터 여러 번)
+  for (let i = 0; i < 3; i++) t = t.replace(/\\[a-zA-Z]+\*?(?:\[[^\]]*\])?\{([^{}]*)\}/g, "$1");
+  t = t.replace(/\\([a-zA-Z]+)\b\s?/g, (_, name: string) => SYMBOLS[name] ?? "");
+  return t;
 }
 
 const TITLE_RE = /^\s*[<〈＜《]\s*보\s*기\s*[>〉＞》]\s*$/;
@@ -121,6 +133,6 @@ export function layoutProblemText(text: string): LayoutBlock[] {
 
   // 상자 앞뒤 빈 줄 정리
   return blocks
-    .map((b) => (b.kind === "text" ? { ...b, text: b.text.replace(/^\n+|\n+$/g, "") } : b))
+    .map((b) => (b.kind === "text" ? { ...b, text: b.text.replace(/[ \t]*\n(?:[ \t]*\n)+/g, "\n\n").replace(/^\s*\n|\n\s*$/g, "") } : b))
     .filter((b) => b.kind !== "text" || b.text.trim() !== "");
 }

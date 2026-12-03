@@ -4,7 +4,7 @@ import path from "node:path";
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 import { INIT_STATEMENTS } from "@/lib/init-schema.generated";
-import { planBootstrap } from "@/lib/db-bootstrap";
+import { ADDED_COLUMNS, planAddColumns, planBootstrap } from "@/lib/db-bootstrap";
 
 const root = path.resolve(__dirname, "..");
 const sqlFile = readFileSync(path.join(root, "prisma/init-production.sql"), "utf8");
@@ -41,5 +41,25 @@ describe("빈 DB 자동 준비 판단", () => {
   it("영어 앱 DB면 멈춘다", () => {
     expect(planBootstrap(["Question", "User"])).toBe("refuse");
     expect(planBootstrap(["Passage"])).toBe("refuse");
+  });
+});
+
+describe("이미 있는 DB에 새 칸 덧붙이기", () => {
+  it("없는 칸만 ADD COLUMN으로 덧붙인다", () => {
+    expect(planAddColumns({ MathProblem: ["id", "figureImageId"] })).toEqual([
+      'ALTER TABLE "MathProblem" ADD COLUMN "figureRedrawImageId" TEXT',
+      'ALTER TABLE "MathProblem" ADD COLUMN "useFigureRedraw" BOOLEAN NOT NULL DEFAULT false',
+    ]);
+  });
+  it("이미 있으면 아무것도 안 한다(두 번 실행해도 안전)", () => {
+    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw"] })).toEqual([]);
+  });
+  it("표가 없으면 건너뛴다", () => expect(planAddColumns({})).toEqual([]));
+  it("목록의 칸은 schema에서 만든 첫 준비 문장과 모양이 같다", () => {
+    for (const c of ADDED_COLUMNS) {
+      const create = INIT_STATEMENTS.find((s) => s.startsWith(`CREATE TABLE IF NOT EXISTS "${c.table}"`))!;
+      expect(create).toContain(`"${c.column}" ${c.type}`);
+      expect(c.type).toMatch(/^(?!.*NOT NULL)|DEFAULT/); // NOT NULL이면 DEFAULT가 꼭 있어야 한다
+    }
   });
 });
