@@ -242,7 +242,7 @@ export default function StudentDetailPage({
           {student.classes.length > 0 && ` · ${student.classes.join(", ")}`}
         </p>
         <div className="mt-4 pt-4 border-t border-gray-100">
-          <p className="text-xs font-medium text-gray-600 mb-2">학부모 월간 리포트</p>
+          <p className="text-xs font-medium text-gray-600 mb-2">학부모 리포트(주간·월간)</p>
           <ReportDownload studentId={id} fileLabel={student.name} />
         </div>
       </div>

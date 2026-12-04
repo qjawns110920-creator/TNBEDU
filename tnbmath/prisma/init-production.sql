@@ -337,6 +337,7 @@ CREATE TABLE IF NOT EXISTS "TeacherComment" (
     "scope" TEXT NOT NULL DEFAULT 'overall',
     "tagId" TEXT,
     "submissionId" TEXT,
+    "period" TEXT,
     "body" TEXT NOT NULL,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL,

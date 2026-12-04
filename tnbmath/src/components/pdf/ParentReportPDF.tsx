@@ -1,9 +1,9 @@
 "use client";
 
-// 학부모 월간 리포트(A4 한 장 = 학생 한 명). 반 전체는 한 문서에 학생마다 한 장씩.
+// 학부모 리포트(주간·월간, A4 한 장 = 학생 한 명). 반 전체는 한 문서에 학생마다 한 장씩.
 import type { ComponentProps } from "react";
 import { Document, Page, Text, View, StyleSheet, Font } from "@react-pdf/renderer";
-import type { MonthlyReport } from "@/lib/report-format";
+import { PERIOD_WORD, periodLabel, type StudentReport } from "@/lib/report-format";
 
 // 브라우저에선 /fonts URL, 테스트(Node)에선 디스크 경로
 const FONT_BASE = typeof window === "undefined" ? `${process.cwd()}/public/fonts` : "/fonts";
@@ -30,6 +30,7 @@ const DEEP = "#1B3627";
 const MUTED = "#6B7280";
 const LINE = "#E5E7EB";
 const RED = "#C0392B";
+const AMBER = "#D97706";
 
 const s = StyleSheet.create({
   page: { fontFamily: "NotoSansKR", fontSize: 9.5, color: "#1F2937", paddingHorizontal: 36, paddingTop: 30, paddingBottom: 36 },
@@ -48,9 +49,9 @@ const s = StyleSheet.create({
   section: { marginTop: 14 },
   h: { fontSize: 11, fontWeight: 700, color: DEEP, marginBottom: 6 },
   barRow: { flexDirection: "row", alignItems: "center", marginBottom: 4 },
-  barLabel: { width: 70, fontSize: 8.5 },
+  barLabel: { width: 96, fontSize: 8.5 },
   barTrack: { flex: 1, height: 8, backgroundColor: "#F1F5F2", borderRadius: 4 },
-  barValue: { width: 46, fontSize: 8.5, textAlign: "right" },
+  barValue: { width: 50, fontSize: 8.5, textAlign: "right" },
   trend: { flexDirection: "row", alignItems: "flex-end", height: 70, borderBottomWidth: 1, borderBottomColor: LINE },
   trendCol: { flex: 1, alignItems: "center", justifyContent: "flex-end", height: 70 },
   trendLabels: { flexDirection: "row", marginTop: 3 },
@@ -62,7 +63,7 @@ const s = StyleSheet.create({
 });
 
 const pct = (v: number | null) => (v == null ? "-" : `${v}%`);
-const monthLabel = (m: string) => `${m.slice(0, 4)}년 ${Number(m.slice(5))}월`;
+const md = (iso: string) => `${new Date(iso).getMonth() + 1}/${new Date(iso).getDate()}`;
 
 function Bar({ label, value, note, color = GREEN }: { label: string; value: number; note?: string; color?: string }) {
   return (
@@ -76,8 +77,11 @@ function Bar({ label, value, note, color = GREEN }: { label: string; value: numb
   );
 }
 
-function ReportPage({ r }: { r: MonthlyReport }) {
+function ReportPage({ r }: { r: StudentReport }) {
+  const w = PERIOD_WORD[r.period.kind];
+  const label = periodLabel(r.period);
   const diff = r.accuracy.rate != null && r.accuracy.prevRate != null ? r.accuracy.rate - r.accuracy.prevRate : null;
+  const maxTasks = r.period.kind === "week" ? 8 : 12;
   return (
     <Page size="A4" style={s.page}>
       <View style={s.header}>
@@ -85,8 +89,8 @@ function ReportPage({ r }: { r: MonthlyReport }) {
           <T style={s.logoText}>T&amp;B</T>
         </View>
         <View>
-          <T style={s.title}>월간 학습 리포트</T>
-          <T style={s.sub}>T&amp;BEDU · {monthLabel(r.month)}</T>
+          <T style={s.title}>{w.title}</T>
+          <T style={s.sub}>T&amp;BEDU 수학 · {label}</T>
         </View>
         <View style={s.who}>
           <T style={s.name}>{r.student.name}</T>
@@ -103,46 +107,40 @@ function ReportPage({ r }: { r: MonthlyReport }) {
           <T style={s.tileValue}>{pct(r.accuracy.rate)}</T>
           <T style={s.tileNote}>
             {r.accuracy.total ? `${r.accuracy.correct}/${r.accuracy.total}문항` : "푼 문제 없음"}
-            {diff != null ? ` · 지난달보다 ${diff >= 0 ? "+" : ""}${diff}%p` : ""}
+            {diff != null ? ` · ${w.prev}보다 ${diff >= 0 ? "+" : ""}${diff}%p` : ""}
           </T>
         </View>
         <View style={s.tile}>
-          <T style={s.tileLabel}>과제 제출</T>
+          <T style={s.tileLabel}>숙제 완료</T>
           <T style={s.tileValue}>{pct(r.assignments.rate)}</T>
           <T style={s.tileNote}>
-            {r.assignments.assigned ? `${r.assignments.submitted}/${r.assignments.assigned}개 제출` : "이번 달 과제 없음"}
+            {r.assignments.assigned ? `${r.assignments.submitted}/${r.assignments.assigned}개 제출` : `${w.cur} 숙제 없음`}
           </T>
-        </View>
-        <View style={s.tile}>
-          <T style={s.tileLabel}>영상 강의</T>
-          <T style={s.tileValue}>
-            {r.videos.assigned ? `${r.videos.completed}/${r.videos.assigned}` : "-"}
-          </T>
-          <T style={s.tileNote}>끝까지 본 영상 · 이번 달 {r.videos.watchedThisMonth}편 시청</T>
         </View>
         <View style={s.tile}>
           <T style={s.tileLabel}>오답 복습</T>
-          <T style={s.tileValue}>
-            {r.wrongNotes.created ? `${r.wrongNotes.resolved}/${r.wrongNotes.created}` : "-"}
-          </T>
-          <T style={s.tileNote}>
-            비슷한 문제 {r.wrongNotes.practiced}개 중 {r.wrongNotes.practiceCorrect}개 맞힘
-          </T>
+          <T style={s.tileValue}>{r.wrongNotes.created ? `${r.wrongNotes.resolved}/${r.wrongNotes.created}` : "-"}</T>
+          <T style={s.tileNote}>{w.cur} 생긴 오답 중 복습 끝낸 수</T>
+        </View>
+        <View style={s.tile}>
+          <T style={s.tileLabel}>영상 강의</T>
+          <T style={s.tileValue}>{r.videos.assigned ? `${r.videos.completed}/${r.videos.assigned}` : "-"}</T>
+          <T style={s.tileNote}>끝까지 본 영상 · {w.cur} {r.videos.watchedThisPeriod}편 시청</T>
         </View>
       </View>
 
       <View style={{ flexDirection: "row", marginTop: 4 }}>
-        <View style={[s.section, { flex: 1, marginRight: 12 }]}>
-          <T style={s.h}>최근 6개월 정답률</T>
+        <View style={[s.section, { flex: 1, marginRight: 14 }]}>
+          <T style={s.h}>{w.trend} 정답률</T>
           <View style={s.trend}>
             {r.trend.map((t) => (
-              <View key={t.month} style={s.trendCol}>
+              <View key={t.key} style={s.trendCol}>
                 {t.rate != null && <T style={{ fontSize: 7.5, marginBottom: 2 }}>{t.rate}%</T>}
                 <View
                   style={{
                     width: 18,
                     height: t.rate != null ? Math.max(2, (t.rate / 100) * 55) : 0,
-                    backgroundColor: t.month === r.month ? GREEN : "#A7C4B3",
+                    backgroundColor: t.key === r.period.key ? GREEN : "#A7C4B3",
                   }}
                 />
               </View>
@@ -150,54 +148,76 @@ function ReportPage({ r }: { r: MonthlyReport }) {
           </View>
           <View style={s.trendLabels}>
             {r.trend.map((t) => (
-              <T key={t.month} style={{ flex: 1, fontSize: 7.5, textAlign: "center", color: MUTED }}>
-                {Number(t.month.slice(5))}월
+              <T key={t.key} style={{ flex: 1, fontSize: 7.5, textAlign: "center", color: MUTED }}>
+                {t.label}
               </T>
             ))}
           </View>
         </View>
 
         <View style={[s.section, { flex: 1 }]}>
-          <T style={s.h}>영역별 정답률</T>
-          {r.areas.length === 0 ? (
-            <T style={{ color: MUTED }}>이번 달 푼 문제가 적어 영역별로 나누지 않았어요.</T>
+          <T style={s.h}>단원별 정답률</T>
+          {r.units.length === 0 ? (
+            <T style={{ color: MUTED }}>{w.cur} 푼 문제가 없어요.</T>
           ) : (
-            r.areas.slice(0, 7).map((a) => (
-              <Bar key={a.name} label={a.name} value={a.rate} color={a.rate < 60 ? RED : GREEN} note={`${a.rate}% (${a.total})`} />
+            r.units.slice(0, 6).map((a) => (
+              <Bar key={a.name} label={a.name} value={a.rate} color={a.rate < 60 ? RED : GREEN} note={`${a.rate}% (${a.correct}/${a.total})`} />
             ))
           )}
-          {r.weak.length > 0 && (
-            <T style={{ fontSize: 8, color: RED, marginTop: 3 }}>
-              보완할 영역: {r.weak.map((a) => a.name).join(", ")}
-            </T>
+          {r.weak.length > 0 && <T style={{ fontSize: 8, color: RED, marginTop: 3 }}>보완할 단원: {r.weak.map((a) => a.name).join(", ")}</T>}
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row" }}>
+        <View style={[s.section, { flex: 1, marginRight: 14 }]}>
+          <T style={s.h}>난이도별 정답률</T>
+          {r.difficulties.length === 0 ? (
+            <T style={{ color: MUTED }}>난이도가 적힌 문제가 없어요.</T>
+          ) : (
+            r.difficulties.map((d) => (
+              <Bar key={d.name} label={d.name} value={d.rate} color={d.rate < 60 ? AMBER : GREEN} note={`${d.rate}% (${d.correct}/${d.total})`} />
+            ))
+          )}
+        </View>
+        <View style={[s.section, { flex: 1 }]}>
+          <T style={s.h}>자주 틀린 유형</T>
+          {r.frequentWrong.length === 0 ? (
+            <T style={{ color: MUTED }}>{r.accuracy.total ? "여러 번 틀린 유형이 없어요." : "-"}</T>
+          ) : (
+            r.frequentWrong.map((t, i) => (
+              <View key={t.name} style={s.row}>
+                <T style={s.cellTitle}>
+                  {i + 1}. {t.name}
+                </T>
+                <T style={[s.cell, { color: RED }]}>
+                  {t.total}문항 중 {t.wrong}개 틀림
+                </T>
+              </View>
+            ))
           )}
         </View>
       </View>
 
       <View style={s.section}>
-        <T style={s.h}>이번 달 과제</T>
+        <T style={s.h}>{w.cur} 숙제</T>
         {r.assignments.list.length === 0 ? (
-          <T style={{ color: MUTED }}>이번 달에 받은 과제가 없어요.</T>
+          <T style={{ color: MUTED }}>{w.cur} 받은 숙제가 없어요.</T>
         ) : (
           <>
             <View style={[s.row, { borderBottomColor: GREEN }]}>
-              <T style={[s.cellTitle, { color: MUTED }]}>과제</T>
+              <T style={[s.cellTitle, { color: MUTED }]}>숙제</T>
               <T style={[s.cell, { color: MUTED }]}>마감</T>
               <T style={[s.cell, { color: MUTED }]}>점수</T>
             </View>
-            {r.assignments.list.slice(0, 12).map((a, i) => (
+            {r.assignments.list.slice(0, maxTasks).map((a, i) => (
               <View key={i} style={s.row}>
                 <T style={s.cellTitle}>{a.title}</T>
-                <T style={s.cell}>
-                  {a.dueAt ? `${new Date(a.dueAt).getMonth() + 1}/${new Date(a.dueAt).getDate()}` : "-"}
-                </T>
-                <T style={[s.cell, a.submitted ? {} : { color: RED }]}>
-                  {a.submitted ? `${a.score}/${a.totalPoints}` : "미제출"}
-                </T>
+                <T style={s.cell}>{a.dueAt ? md(a.dueAt) : "-"}</T>
+                <T style={[s.cell, a.submitted ? {} : { color: RED }]}>{a.submitted ? `${a.score}/${a.totalPoints}` : "미제출"}</T>
               </View>
             ))}
-            {r.assignments.list.length > 12 && (
-              <T style={{ fontSize: 8, color: MUTED, marginTop: 2 }}>외 {r.assignments.list.length - 12}개</T>
+            {r.assignments.list.length > maxTasks && (
+              <T style={{ fontSize: 8, color: MUTED, marginTop: 2 }}>외 {r.assignments.list.length - maxTasks}개</T>
             )}
           </>
         )}
@@ -206,21 +226,21 @@ function ReportPage({ r }: { r: MonthlyReport }) {
       <View style={s.section}>
         <T style={s.h}>선생님 한마디</T>
         <View style={s.comment}>
-          <T style={{ lineHeight: 1.6 }}>
-            {r.comments.length ? r.comments.join("\n\n") : "이번 달 코멘트가 없어요."}
-          </T>
+          <T style={{ lineHeight: 1.6 }}>{r.comments.length ? r.comments.join("\n\n") : `${w.cur} 한마디가 아직 없어요.`}</T>
         </View>
       </View>
 
       <View style={s.footer} fixed>
-        <T>T&amp;BEDU 영어</T>
-        <T>{monthLabel(r.month)} 학습 리포트</T>
+        <T>T&amp;BEDU 수학</T>
+        <T>
+          {label} {w.title}
+        </T>
       </View>
     </Page>
   );
 }
 
-export default function ParentReportPDF({ reports }: { reports: MonthlyReport[] }) {
+export default function ParentReportPDF({ reports }: { reports: StudentReport[] }) {
   return (
     <Document>
       {reports.map((r) => (
