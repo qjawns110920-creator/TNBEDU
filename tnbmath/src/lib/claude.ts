@@ -254,3 +254,19 @@ ${input.note ? `- 선생님 요청(가장 우선): ${input.note.slice(0, 500)}\n
   }
   throw new Error("AI가 그림을 그리지 못했어요. 잠시 뒤 '다시 그리기'를 눌러 주세요.");
 }
+
+// AI 변형 문제: 만들기와 따로 풀어 보기(검수). 글 만들기·판정은 src/lib/math-variant.ts
+export const variantAi = {
+  generate: (prompt: string) =>
+    askJson(
+      "variant",
+      { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] },
+      "변형 문제 결과를 읽지 못했어요."
+    ),
+  solve: (prompt: string) =>
+    askJson(
+      "verify",
+      { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] },
+      "다시 풀어 보기 결과를 읽지 못했어요."
+    ),
+};
