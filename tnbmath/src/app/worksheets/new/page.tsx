@@ -421,7 +421,7 @@ function SheetRow({
               />
             </label>
             <span className="ml-auto flex gap-2">
-              <button onClick={() => onSimilar(index, "add")} className="text-emerald-700 hover:underline" title="비슷한 문제를 바로 뒤에 하나 더 담아요">
+              <button onClick={() => onSimilar(index, "add")} className="text-emerald-700 hover:underline" title="비슷한 문제를 바로 뒤에 하나 더 담아요(이 문제의 AI 변형이 있으면 그것부터)">
                 비슷한 문제 +1
               </button>
               <button onClick={() => onSimilar(index, "swap")} className="text-emerald-700 hover:underline" title="이 문제를 비슷한 다른 문제로 바꿔요">

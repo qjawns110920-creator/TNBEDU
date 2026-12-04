@@ -64,3 +64,16 @@ describe("배점 나누기", () => {
     expect(distributePoints(100, 0)).toEqual([]);
   });
 });
+
+describe("AI 변형 문제가 가장 비슷하다", () => {
+  const base = { typeCode: null, unit: null, difficulty: "중", grade: null, dupKey: null };
+  const orig = { ...base, id: "o", typeCode: "M1-1-01-01", unit: "A", dupKey: "o" };
+  const v1 = { ...base, id: "v1", variantOfId: "o", dupKey: "v1" };
+  const v2 = { ...base, id: "v2", variantOfId: "o", dupKey: "v2" };
+  const sameType = { ...base, id: "s", typeCode: "M1-1-01-01", unit: "A", dupKey: "s" };
+  it("원본에서는 변형이, 변형에서는 원본·형제가 먼저", () => {
+    expect(rankSimilar(orig, [sameType, v1], [], 2).map((x) => x.id)).toEqual(["v1", "s"]);
+    expect(rankSimilar(v1, [sameType, orig, v2], [], 3).map((x) => x.id).slice(0, 2).sort()).toEqual(["o", "v2"]);
+    expect(similarScore(v1, sameType)).toBe(0); // 단원·유형이 없는 변형은 남과는 비슷하지 않음
+  });
+});
