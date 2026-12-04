@@ -27,6 +27,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 export async function POST(_req: Request, { params }: Ctx) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+  if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "AI 키(ANTHROPIC_API_KEY)가 설정되지 않았어요." }, { status: 503 });
   const { id } = await params;
   const p = await prisma.mathProblem.findUnique({ where: { id } });
   if (!p) return NextResponse.json({ error: "문제를 찾을 수 없습니다" }, { status: 404 });

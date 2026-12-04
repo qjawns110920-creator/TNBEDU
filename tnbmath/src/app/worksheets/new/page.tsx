@@ -20,6 +20,7 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import MathText from "@/components/MathText";
+import VariantPanel from "@/components/math/VariantPanel";
 import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
@@ -342,7 +343,7 @@ function Composer() {
               왼쪽 &quot;직접 고르기&quot;에서 문제를 누르거나, 1단계 &quot;범위와 조건 고르기&quot;로 한 번에 담으세요.
             </p>
           ) : (
-            <SheetList rows={rows} setRows={setRows} onUpdate={update} onRemove={removeAt} onSimilar={similar} />
+            <SheetList rows={rows} setRows={setRows} onUpdate={update} onRemove={removeAt} onSimilar={similar} onAddAfter={(i, p) => add([p], i + 1)} />
           )}
 
           <p className="text-xs text-gray-500">
@@ -392,12 +393,14 @@ function SheetList({
   onUpdate,
   onRemove,
   onSimilar,
+  onAddAfter,
 }: {
   rows: Row[];
   setRows: React.Dispatch<React.SetStateAction<Row[]>>;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onRemove: (i: number) => void;
   onSimilar: (i: number, mode: "add" | "swap") => void;
+  onAddAfter: (i: number, p: Problem) => void;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -417,7 +420,7 @@ function SheetList({
       <SortableContext items={rows.map((r) => r.problem.id)} strategy={verticalListSortingStrategy}>
         <ol className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
           {rows.map((r, i) => (
-            <SheetRow key={r.problem.id} row={r} index={i} onUpdate={onUpdate} onRemove={onRemove} onSimilar={onSimilar} />
+            <SheetRow key={r.problem.id} row={r} index={i} onUpdate={onUpdate} onRemove={onRemove} onSimilar={onSimilar} onAddAfter={onAddAfter} />
           ))}
         </ol>
       </SortableContext>
@@ -431,14 +434,17 @@ function SheetRow({
   onUpdate,
   onRemove,
   onSimilar,
+  onAddAfter,
 }: {
   row: Row;
   index: number;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onRemove: (i: number) => void;
   onSimilar: (i: number, mode: "add" | "swap") => void;
+  onAddAfter: (i: number, p: Problem) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.problem.id });
+  const [variantOpen, setVariantOpen] = useState(false);
   const p = row.problem;
   const cc = detectChoicesCount(p.problemLatex);
   const shown = cc && row.answer.trim() ? normalizeAnswer(row.answer, cc) : "";
@@ -499,11 +505,12 @@ function SheetRow({
                 바꾸기
               </button>
               <button
-                disabled
-                className="text-gray-300 cursor-not-allowed"
-                title="AI로 숫자·구조를 바꾼 변형 문제 만들기 — 다음 단계에서 추가돼요"
+                onClick={() => setVariantOpen((v) => !v)}
+                aria-expanded={variantOpen}
+                className="text-violet-700 hover:underline"
+                title="AI로 숫자·구조를 바꾼 변형 문제를 만들어 이 문제 바로 뒤에 담아요"
               >
-                AI 변형
+                {variantOpen ? "AI 변형 닫기" : "AI 변형"}
               </button>
               <button onClick={() => onRemove(index)} className="text-red-500 hover:underline">
                 빼기
@@ -512,6 +519,22 @@ function SheetRow({
           </div>
         </div>
       </div>
+      {variantOpen && (
+        <div className="mt-2">
+          {/\[그림\]/.test(p.problemLatex) ? (
+            <p className="text-xs text-gray-500 rounded bg-gray-50 p-2">그림·그래프가 있는 문제는 아직 변형할 수 없어요(숫자를 바꾸면 그림과 맞지 않게 돼요).</p>
+          ) : (
+            <VariantPanel
+              problemId={p.id}
+              originalLatex={p.problemLatex}
+              saveLabel="저장하고 학습지에 담기"
+              onSaved={(np) => {
+                if (np?.id) onAddAfter(index, np as Problem);
+              }}
+            />
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -520,11 +543,8 @@ function SheetRow({
 function AiVariantSlot() {
   return (
     <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 text-sm text-gray-600">
-      <span className="font-semibold text-violet-900">AI 변형 문제</span> · 문제은행에서 문제의{" "}
-      <Link href="/math-bank" className="text-violet-700 underline">
-        AI 변형
-      </Link>
-      으로 만들어 저장해 두면, 오른쪽 <b>비슷한 문제 +1</b>이 그 변형부터 담아요.
+      <span className="font-semibold text-violet-900">AI 변형 문제</span> · 담은 문제의 <b>AI 변형</b>을 누르면 변형 문제를 만들어 그 문제 바로 뒤에 담아요(문제은행에도 저장).
+      저장해 둔 변형은 <b>비슷한 문제 +1</b>이 먼저 담아요.
     </div>
   );
 }
