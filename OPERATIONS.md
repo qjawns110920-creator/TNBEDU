@@ -58,7 +58,7 @@ TNBMath를 실제로 쓰려면 원장님 계정으로 아래 서비스를 만들
 
 ## 5. Vercel (주소 만들기)
 
-**배포 방식(2026-12-01 원장님 결정): GitHub에 올리면 Vercel이 자동으로 반영합니다.** 인수인계서의 "배포 명령으로만" 규칙을 대신합니다. 대신 아래 두 안전장치로 "점검을 통과한 코드만 운영에 나간다"를 지킵니다.
+**배포 방식(2026-12-01 원장님 결정): GitHub에 올리면 Vercel이 자동으로 반영합니다.** 인수인계서의 "배포 명령으로만" 규칙을 대신합니다. 대신 아래 안전장치로 "점검을 통과한 코드만 운영에 나간다"를 지킵니다.
 
 ### 5-1. 프로젝트 두 개 만들기
 
@@ -77,7 +77,7 @@ Vercel에서 **Add New → Project → GitHub 저장소 `TNBEDU` 가져오기**�
 - 매일 자동 작업(마감 알림 오전 9시 UTC, 백업 한국 시간 새벽 3시)은 `vercel.json`에 들어 있어 따로 설정할 필요가 없습니다.
 - 두 주소가 정해지면 Claude에게 알려 주세요. 학생 앱의 `VITE_API_BASE`가 맞는지 함께 확인합니다.
 
-### 5-2. 안전장치 ① GitHub: 점검을 통과해야 main에 합칠 수 있게
+### 5-2. 안전장치 ① GitHub: 점검을 통과해야 main에 합칠 수 있게 — ✅ 2026-12-04 설정함(ruleset "main 보호")
 
 코드를 올릴 때마다 GitHub가 자동 점검(타입 검사·테스트·빌드)을 돌립니다(`.github/workflows/ci.yml`, 저장소 **Actions** 탭에서 결과 확인).
 
@@ -85,7 +85,9 @@ Vercel에서 **Add New → Project → GitHub 저장소 `TNBEDU` 가져오기**�
 2. 대상 브랜치: `main`
 3. 켤 것: **Require a pull request before merging**, **Require status checks to pass** → `admin (typecheck + test)`, `student (typecheck + build)` 두 개를 고릅니다. (점검이 한 번 이상 돈 뒤에 목록에 나타납니다.)
 
-### 5-3. 안전장치 ② Vercel: 점검이 통과한 뒤에만 운영 주소에 반영
+### 5-3. 안전장치 ② Vercel: 점검이 통과한 뒤에만 운영 주소에 반영 — 쓰지 않음
+
+**2026-12-04 원장님 결정: 켜지 않습니다.** 5-2 설정으로 점검을 통과한 코드만 `main`에 들어가고 Vercel은 `main`만 운영에 배포하므로 같은 확인의 반복이고, 켜면 운영 반영이 몇 분 늦어집니다. 나중에 5-2를 끄거나 `main`에 PR 없이 올리는 길이 생기면 아래 순서로 켭니다.
 
 1. 각 Vercel 프로젝트 **Settings → Build and Deployment → Deployment Checks**
 2. GitHub 점검 `admin (typecheck + test)`, `student (typecheck + build)`를 추가합니다.
@@ -95,7 +97,7 @@ Vercel에서 **Add New → Project → GitHub 저장소 `TNBEDU` 가져오기**�
 
 1. Claude가 `문제은행` 브랜치에 작업을 올립니다. → GitHub 자동 점검이 돕니다.
 2. 원장님이 확인한 단계만 GitHub에서 **Pull request(`문제은행` → `main`)**를 만들고, 점검이 초록색이면 **Merge**를 누릅니다. (Claude에게 "PR 만들어 줘"라고 하셔도 됩니다.)
-3. `main`이 바뀌면 Vercel이 자동으로 빌드하고, 점검 통과 후 운영 주소에 반영합니다.
+3. `main`이 바뀌면 Vercel이 자동으로 빌드해 운영 주소에 반영합니다(점검은 2번에서 이미 통과).
 4. 문제가 생기면 Vercel 프로젝트 **Deployments**에서 이전 배포를 골라 **Instant Rollback**으로 바로 되돌립니다. (되돌린 뒤에는 새 배포가 자동으로 나가지 않으니, 고친 뒤 Promote를 눌러 다시 켭니다.)
 
 운영 DB의 구조를 바꾸는 단계는 3번 전에 Claude가 백업 → 추가만 하는 SQL 실행 순서로 먼저 준비하고, 원장님 확인을 받습니다(인수인계서 4장 규칙 그대로).
