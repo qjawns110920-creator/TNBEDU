@@ -19,14 +19,13 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import MathText from "@/components/MathText";
 import VariantPanel from "@/components/math/VariantPanel";
+import ProblemCard from "@/components/math/ProblemCard";
 import { runAutoAnswer } from "@/lib/auto-type-client";
 import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
 import { DIFFICULTIES, distributePoints } from "@/lib/worksheet-compose";
-import { difficultyLabelOf } from "@/lib/difficulty";
 
 interface Problem {
   id: string;
@@ -40,6 +39,9 @@ interface Problem {
   answer: string | null;
   answerSource?: string | null; // "정답지" | "AI풀이" | "선생님"
   typeCode: string | null;
+  figureImageId?: string | null;
+  figureRedrawImageId?: string | null;
+  useFigureRedraw?: boolean | null;
 }
 
 // 학습지에 담긴 한 문항
@@ -493,39 +495,57 @@ function SheetRow({
   const cc = detectChoicesCount(p.problemLatex);
   const shown = cc && row.answer.trim() ? normalizeAnswer(row.answer, cc) : "";
   return (
-    <li
-      ref={setNodeRef}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`border rounded-lg p-2 bg-white ${isDragging ? "shadow-lg border-emerald-400 z-10 relative" : "border-gray-200"}`}
-    >
-      <div className="flex items-start gap-2">
-        <button
-          {...attributes}
-          {...listeners}
-          className="cursor-grab text-gray-400 hover:text-gray-700 px-1 pt-0.5 touch-none"
-          aria-label={`${index + 1}번 끌어서 옮기기`}
-        >
-          ⠿
-        </button>
-        <span className="w-6 text-sm font-bold text-gray-700 pt-0.5">{index + 1}.</span>
-        <div className="flex-1 min-w-0 space-y-1">
-          <div className="flex flex-wrap gap-1 text-[11px]">
-            {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
-            {p.unit && <span className="px-1.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-            {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
-            {hiddenFromStudents(p.sourceType) && <span className="px-1.5 rounded bg-gray-800 text-white">학생 앱 비공개</span>}
-          </div>
-          <div className="text-xs text-gray-700 line-clamp-3">
-            <MathText text={p.problemLatex} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={isDragging ? "z-10 relative shadow-lg rounded-xl" : ""}>
+      <ProblemCard
+        problem={p}
+        number={index + 1}
+        highlight={isDragging}
+        lead={
+          <button
+            {...attributes}
+            {...listeners}
+            className="cursor-grab text-gray-400 hover:text-gray-700 px-1 touch-none"
+            aria-label={`${index + 1}번 끌어서 옮기기`}
+          >
+            ⠿
+          </button>
+        }
+        actions={
+          <>
+            <button onClick={() => onSimilar(index, "add")} className="text-emerald-700 hover:underline" title="비슷한 문제를 바로 뒤에 하나 더 담아요(이 문제의 AI 변형이 있으면 그것부터)">
+              비슷한 문제 +1
+            </button>
+            <button onClick={() => onSimilar(index, "swap")} className="text-emerald-700 hover:underline" title="이 문제를 비슷한 다른 문제로 바꿔요">
+              바꾸기
+            </button>
+            <button
+              onClick={() => setVariantOpen((v) => !v)}
+              aria-expanded={variantOpen}
+              className="text-violet-700 hover:underline"
+              title="AI로 숫자·구조를 바꾼 변형 문제를 만들어 이 문제 바로 뒤에 담아요"
+            >
+              {variantOpen ? "AI 변형 닫기" : "AI 변형"}
+            </button>
+            <button onClick={() => onRemove(index)} className="text-red-500 hover:underline">
+              빼기
+            </button>
+          </>
+        }
+        side={
+          <>
+            {p.source && <span className="text-center text-gray-400 break-keep leading-tight">{p.source}</span>}
+            {hiddenFromStudents(p.sourceType) && <span className="text-center rounded bg-gray-800 text-white px-1">학생 앱 비공개</span>}
+          </>
+        }
+        footer={
+          <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1">
               정답
               <input
                 value={row.answer}
                 onChange={(e) => onUpdate(index, { answer: e.target.value })}
                 aria-label={`${index + 1}번 정답`}
-                className={`w-20 border rounded px-1.5 py-0.5 ${row.answer.trim() ? "border-gray-300" : "border-red-400 bg-red-50"}`}
+                className={`w-24 border rounded px-1.5 py-0.5 ${row.answer.trim() ? "border-gray-300" : "border-red-400 bg-red-50"}`}
               />
             </label>
             {shown && shown !== row.answer.trim() && <span className="text-emerald-700">→ {shown}</span>}
@@ -546,44 +566,26 @@ function SheetRow({
                 className="w-14 border border-gray-300 rounded px-1.5 py-0.5"
               />
             </label>
-            <span className="ml-auto flex gap-2">
-              <button onClick={() => onSimilar(index, "add")} className="text-emerald-700 hover:underline" title="비슷한 문제를 바로 뒤에 하나 더 담아요(이 문제의 AI 변형이 있으면 그것부터)">
-                비슷한 문제 +1
-              </button>
-              <button onClick={() => onSimilar(index, "swap")} className="text-emerald-700 hover:underline" title="이 문제를 비슷한 다른 문제로 바꿔요">
-                바꾸기
-              </button>
-              <button
-                onClick={() => setVariantOpen((v) => !v)}
-                aria-expanded={variantOpen}
-                className="text-violet-700 hover:underline"
-                title="AI로 숫자·구조를 바꾼 변형 문제를 만들어 이 문제 바로 뒤에 담아요"
-              >
-                {variantOpen ? "AI 변형 닫기" : "AI 변형"}
-              </button>
-              <button onClick={() => onRemove(index)} className="text-red-500 hover:underline">
-                빼기
-              </button>
-            </span>
           </div>
-        </div>
-      </div>
-      {variantOpen && (
-        <div className="mt-2">
-          {/\[그림\]/.test(p.problemLatex) ? (
-            <p className="text-xs text-gray-500 rounded bg-gray-50 p-2">그림·그래프가 있는 문제는 아직 변형할 수 없어요(숫자를 바꾸면 그림과 맞지 않게 돼요).</p>
-          ) : (
-            <VariantPanel
-              problemId={p.id}
-              originalLatex={p.problemLatex}
-              saveLabel="저장하고 학습지에 담기"
-              onSaved={(np) => {
-                if (np?.id) onAddAfter(index, np as Problem);
-              }}
-            />
-          )}
-        </div>
-      )}
+        }
+      >
+        {variantOpen && (
+          <div>
+            {/\[그림\]/.test(p.problemLatex) ? (
+              <p className="text-xs text-gray-500 rounded bg-gray-50 p-2">그림·그래프가 있는 문제는 아직 변형할 수 없어요(숫자를 바꾸면 그림과 맞지 않게 돼요).</p>
+            ) : (
+              <VariantPanel
+                problemId={p.id}
+                originalLatex={p.problemLatex}
+                saveLabel="저장하고 학습지에 담기"
+                onSaved={(np) => {
+                  if (np?.id) onAddAfter(index, np as Problem);
+                }}
+              />
+            )}
+          </div>
+        )}
+      </ProblemCard>
     </li>
   );
 }
@@ -671,29 +673,27 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
           {favOnly ? "즐겨찾는 문제가 없어요. 문제 옆 ☆를 눌러 모아 두세요." : "조건에 맞는 문제가 없어요."}
         </p>
       ) : (
-        <ul className="divide-y divide-gray-100 max-h-[70vh] overflow-y-auto">
+        <ul className="space-y-3 p-3 bg-gray-50 max-h-[75vh] overflow-y-auto">
           {list.map((p) => {
             const added = inSheet.has(p.id);
             return (
-              <li key={p.id} className="flex items-start">
-                <span className="pl-2 pt-2.5">
-                  <FavoriteStar on={fav.ids.has(p.id)} onToggle={() => fav.toggle(p.id)} />
-                </span>
-                <button
-                  onClick={() => onAdd(p)}
-                  disabled={added}
-                  className="flex-1 min-w-0 text-left p-3 pl-2 hover:bg-emerald-50 disabled:bg-gray-50 disabled:opacity-60 space-y-1"
-                >
-                  <div className="flex flex-wrap gap-1 text-[11px] items-center">
-                    {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
-                    {p.unit && <span className="px-1.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-                    {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
-                    <span className={`ml-auto font-medium ${added ? "text-gray-400" : "text-emerald-700"}`}>{added ? "담음" : "+ 담기"}</span>
-                  </div>
-                  <div className="text-xs text-gray-700 line-clamp-3">
-                    <MathText text={p.problemLatex} />
-                  </div>
-                </button>
+              <li key={p.id}>
+                <ProblemCard
+                  problem={p}
+                  dimmed={added}
+                  lead={<FavoriteStar on={fav.ids.has(p.id)} onToggle={() => fav.toggle(p.id)} />}
+                  actions={
+                    <button
+                      onClick={() => onAdd(p)}
+                      disabled={added}
+                      className={`px-2.5 py-1 rounded-md font-medium ${added ? "text-gray-400" : "bg-emerald-700 text-white hover:bg-emerald-800"}`}
+                    >
+                      {added ? "담음" : "+ 담기"}
+                    </button>
+                  }
+                  side={p.source ? <span className="text-center text-gray-400 break-keep leading-tight">{p.source}</span> : null}
+                  onBodyClick={added ? undefined : () => onAdd(p)}
+                />
               </li>
             );
           })}

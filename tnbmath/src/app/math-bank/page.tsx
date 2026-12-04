@@ -7,11 +7,12 @@ import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import { useRouter } from "next/navigation";
 import MathText from "@/components/MathText";
 import VariantPanel from "@/components/math/VariantPanel";
+import ProblemCard from "@/components/math/ProblemCard";
 import { SAVED_CHECK_LABEL, VARIANT_KIND_LABEL, canMakeVariant, type SavedVariantCheck, type VariantKind } from "@/lib/math-variant";
 import FigureCropper from "@/components/math/FigureCropper";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
 import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/math/FigureRedrawPanel";
-import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
+import MathTypePicker from "@/components/math/MathTypePicker";
 import { cropToJpeg, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
 import { DIFFICULTIES, difficultyLabelOf } from "@/lib/difficulty";
@@ -196,7 +197,6 @@ export default function MathBankPage() {
   const [fType, setFType] = useState("");
   const [fFav, setFFav] = useState(false); // 내 ★만
   const fav = useFavorites();
-  const types = useMathTypes();
   const [q, setQ] = useState("");
 
   // 선택(학습지 만들기) — 필터를 바꿔도·새로고침해도 유지, 선택한 순서 = 학습지 순서
@@ -798,126 +798,130 @@ export default function MathBankPage() {
             {fFav ? "즐겨찾는 문제가 없어요. 문제 옆 ☆를 눌러 모아 두세요." : "문제가 없습니다. 위에서 업로드하세요."}
           </div>
         ) : (
-          <ul className="divide-y divide-gray-100">
+          <ul className="space-y-3 p-3 bg-gray-50">
             {problems.map((p) => {
               const isSel = selected.includes(p.id);
               return (
-                <li key={p.id} className={`p-4 space-y-2 ${isSel ? "bg-emerald-50/50" : ""}`}>
-                  <div className="flex items-center gap-1.5 flex-wrap text-xs">
-                    <input
-                      type="checkbox"
-                      id={`sel-${p.id}`}
-                      checked={isSel}
-                      onChange={() => toggle(p.id)}
-                      className="mr-1"
-                      aria-label="학습지에 담기"
-                    />
-                    <FavoriteStar on={fav.ids.has(p.id)} onToggle={() => fav.toggle(p.id)} />
-                    {isSel && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white">
-                        {selected.indexOf(p.id) + 1}번
-                      </span>
-                    )}
-                    {p.source && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
-                    {hiddenFromStudents(p.sourceType) && (
-                      <span
-                        className="px-1.5 py-0.5 rounded bg-gray-800 text-white"
-                        title="시판 교재 문제라 학생 앱에는 본문·그림이 보이지 않아요. 학생은 종이로 풀고 답만 입력해요."
-                      >
-                        학생 앱 비공개
-                      </span>
-                    )}
-                    {p.variantOfId && (
-                      <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800" title="AI가 만든 변형 문제">
-                        AI {VARIANT_KIND_LABEL[(p.variantKind as VariantKind) ?? "number"] ?? "변형"}
-                        {p.variantCheck ? ` · ${SAVED_CHECK_LABEL[p.variantCheck as SavedVariantCheck] ?? ""}` : ""}
-                      </span>
-                    )}
-                    {p.grade && <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">{p.grade}</span>}
-                    {p.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-                    {p.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
-                    {p.typeCode && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700" title={typeLabel(types, p.typeCode)}>
-                        <span className="font-mono">{p.typeCode}</span> {typeLabel(types, p.typeCode).split(" · ").pop()}
-                      </span>
-                    )}
-                    {p.number != null && (
-                      <span className="text-gray-400">
-                        {p.sourcePage ? `${p.sourcePage}쪽 ` : ""}#{p.number}
-                      </span>
-                    )}
-                    <span className="ml-auto flex gap-3">
-                      <button onClick={() => setEditing(p)} className="text-emerald-700 hover:text-emerald-900">
-                        고치기
-                      </button>
-                      {(() => {
-                        const can = canMakeVariant(p);
-                        return (
-                          <button
-                            onClick={() => can.ok && setVariantOpen((s) => ({ ...s, [p.id]: !s[p.id] }))}
-                            disabled={!can.ok}
-                            title={can.ok ? "AI가 숫자·구조를 바꾼 변형 문제를 만들어요" : can.reason}
-                            className="text-violet-700 hover:text-violet-900 disabled:text-gray-300 disabled:cursor-not-allowed"
-                          >
-                            {variantOpen[p.id] ? "변형 닫기" : "AI 변형"}
+                <li key={p.id}>
+                  <ProblemCard
+                    problem={p}
+                    showFigure={false}
+                    highlight={isSel}
+                    lead={
+                      <>
+                        <input
+                          type="checkbox"
+                          id={`sel-${p.id}`}
+                          checked={isSel}
+                          onChange={() => toggle(p.id)}
+                          className="accent-emerald-700"
+                          aria-label="학습지에 담기"
+                        />
+                        <FavoriteStar on={fav.ids.has(p.id)} onToggle={() => fav.toggle(p.id)} />
+                        {isSel && <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-xs">{selected.indexOf(p.id) + 1}번</span>}
+                      </>
+                    }
+                    actions={
+                      <>
+                        <button onClick={() => setEditing(p)} className="text-emerald-700 hover:text-emerald-900">
+                          고치기
+                        </button>
+                        {(() => {
+                          const can = canMakeVariant(p);
+                          return (
+                            <button
+                              onClick={() => can.ok && setVariantOpen((s) => ({ ...s, [p.id]: !s[p.id] }))}
+                              disabled={!can.ok}
+                              title={can.ok ? "AI가 숫자·구조를 바꾼 변형 문제를 만들어요" : can.reason}
+                              className="text-violet-700 hover:text-violet-900 disabled:text-gray-300 disabled:cursor-not-allowed"
+                            >
+                              {variantOpen[p.id] ? "변형 닫기" : "AI 변형"}
+                            </button>
+                          );
+                        })()}
+                        {p.cropImageId && (
+                          <button onClick={() => setShowOriginal((s) => ({ ...s, [p.id]: !s[p.id] }))} className="text-gray-500 hover:text-gray-800">
+                            {showOriginal[p.id] ? "원본 닫기" : "원본 보기"}
                           </button>
-                        );
-                      })()}
-                      {p.cropImageId && (
-                        <button
-                          onClick={() => setShowOriginal((s) => ({ ...s, [p.id]: !s[p.id] }))}
-                          className="text-gray-500 hover:text-gray-800"
-                        >
-                          {showOriginal[p.id] ? "원본 닫기" : "원본 보기"}
+                        )}
+                        {p.cropImageId && (
+                          <button onClick={() => setCropping(p)} className="text-gray-500 hover:text-gray-800">
+                            {p.figureImageId ? "그림 다시 자르기" : "그림 넣기"}
+                          </button>
+                        )}
+                        {p.figureImageId && (
+                          <button onClick={() => removeFigure(p.id)} className="text-gray-500 hover:text-gray-800">
+                            그림 빼기
+                          </button>
+                        )}
+                        <button onClick={() => remove(p.id)} className="text-red-400 hover:text-red-600">
+                          삭제
                         </button>
-                      )}
-                      {p.cropImageId && (
-                        <button onClick={() => setCropping(p)} className="text-gray-500 hover:text-gray-800">
-                          {p.figureImageId ? "그림 다시 자르기" : "그림 넣기"}
-                        </button>
-                      )}
-                      {p.figureImageId && (
-                        <button onClick={() => removeFigure(p.id)} className="text-gray-500 hover:text-gray-800">
-                          그림 빼기
-                        </button>
-                      )}
-                      <button onClick={() => remove(p.id)} className="text-red-400 hover:text-red-600">
-                        삭제
-                      </button>
-                    </span>
-                  </div>
-                  <div className="text-sm text-gray-800 leading-relaxed">
-                    <MathText text={p.problemLatex} />
-                  </div>
-                  {p.figureImageId && (
-                    <FigureRedrawPanel
-                      originalSrc={`/api/math-images/${p.figureImageId}`}
-                      redrawSrc={p.figureRedrawImageId ? `/api/math-images/${p.figureRedrawImageId}` : null}
-                      status={bankRedraw[p.id]?.status ?? (p.figureRedrawImageId ? "done" : "idle")}
-                      error={bankRedraw[p.id]?.error}
-                      useRedraw={p.useFigureRedraw && !!p.figureRedrawImageId}
-                      onToggleUse={(v) => setUseRedraw(p.id, v)}
-                      onRedraw={(note) => redrawSaved(p.id, note)}
-                    />
-                  )}
-                  {variantOpen[p.id] && <VariantPanel problemId={p.id} originalLatex={p.problemLatex} onSaved={() => load(true)} />}
-                  {showOriginal[p.id] && p.cropImageId && (
-                    <div className="border border-dashed border-gray-300 rounded p-2">
-                      <p className="text-xs text-gray-400 mb-1">원본(인식이 맞는지 비교용)</p>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={`/api/math-images/${p.cropImageId}`} alt="원본 문제" className="max-h-96" loading="lazy" />
-                    </div>
-                  )}
-                  {p.answer && (
-                    <p className="text-xs text-gray-500">
-                      정답: <MathText text={p.answer} />
-                      {p.answerSource && (
-                        <span className={`ml-1.5 px-1 rounded ${p.answerSource === "AI풀이" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
-                          {ANSWER_SOURCE_LABEL[p.answerSource as AnswerSource] ?? p.answerSource}
-                        </span>
-                      )}
-                    </p>
-                  )}
+                      </>
+                    }
+                    side={
+                      <>
+                        {p.grade && <span className="w-full text-center rounded bg-blue-50 text-blue-600 px-1">{p.grade}</span>}
+                        {p.variantOfId && (
+                          <span className="w-full text-center rounded bg-violet-100 text-violet-800 px-1 leading-tight" title="AI가 만든 변형 문제">
+                            AI {VARIANT_KIND_LABEL[(p.variantKind as VariantKind) ?? "number"] ?? "변형"}
+                            {p.variantCheck ? ` · ${SAVED_CHECK_LABEL[p.variantCheck as SavedVariantCheck] ?? ""}` : ""}
+                          </span>
+                        )}
+                        {hiddenFromStudents(p.sourceType) && (
+                          <span
+                            className="w-full text-center rounded bg-gray-800 text-white px-1 leading-tight"
+                            title="시판 교재 문제라 학생 앱에는 본문·그림이 보이지 않아요. 학생은 종이로 풀고 답만 입력해요."
+                          >
+                            학생 앱 비공개
+                          </span>
+                        )}
+                      </>
+                    }
+                    footer={
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-gray-500">
+                        {p.source && <span className="text-amber-700">{p.source}</span>}
+                        {p.number != null && (
+                          <span className="text-gray-400">
+                            {p.sourcePage ? `${p.sourcePage}쪽 ` : ""}#{p.number}
+                          </span>
+                        )}
+                        {p.typeCode && <span className="font-mono text-gray-400">{p.typeCode}</span>}
+                        {p.answer ? (
+                          <span className="ml-auto">
+                            정답: <MathText text={p.answer} />
+                            {p.answerSource && (
+                              <span className={`ml-1.5 px-1 rounded ${p.answerSource === "AI풀이" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
+                                {ANSWER_SOURCE_LABEL[p.answerSource as AnswerSource] ?? p.answerSource}
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="ml-auto text-gray-300">정답 없음</span>
+                        )}
+                      </div>
+                    }
+                  >
+                    {p.figureImageId && (
+                      <FigureRedrawPanel
+                        originalSrc={`/api/math-images/${p.figureImageId}`}
+                        redrawSrc={p.figureRedrawImageId ? `/api/math-images/${p.figureRedrawImageId}` : null}
+                        status={bankRedraw[p.id]?.status ?? (p.figureRedrawImageId ? "done" : "idle")}
+                        error={bankRedraw[p.id]?.error}
+                        useRedraw={p.useFigureRedraw && !!p.figureRedrawImageId}
+                        onToggleUse={(v) => setUseRedraw(p.id, v)}
+                        onRedraw={(note) => redrawSaved(p.id, note)}
+                      />
+                    )}
+                    {variantOpen[p.id] && <VariantPanel problemId={p.id} originalLatex={p.problemLatex} onSaved={() => load(true)} />}
+                    {showOriginal[p.id] && p.cropImageId && (
+                      <div className="border border-dashed border-gray-300 rounded p-2">
+                        <p className="text-xs text-gray-400 mb-1">원본(인식이 맞는지 비교용)</p>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={`/api/math-images/${p.cropImageId}`} alt="원본 문제" className="max-h-96" loading="lazy" />
+                      </div>
+                    )}
+                  </ProblemCard>
                 </li>
               );
             })}
