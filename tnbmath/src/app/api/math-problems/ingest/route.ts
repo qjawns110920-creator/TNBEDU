@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
     extracted = await extractMathProblems({
       base64: body.base64,
       mediaType: body.mediaType,
-      hint: { source: body.source, grade: body.grade },
+      hint: { source: body.source, grade: body.grade, answerKey: body.answerKey === true },
     });
   } catch (e) {
     return NextResponse.json(
@@ -36,6 +36,8 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+  // 정답·해설 파일: 정답만 돌려준다(해설에 다시 실린 문제는 버림)
+  if (body.answerKey === true) return NextResponse.json({ count: 0, problems: [], answers: extracted.answers });
   if (extracted.problems.length === 0) {
     // 쪽 단위 업로드에선 정답표·빈 쪽 등 문항 없는 쪽이 정상적으로 나온다(정답 쪽이면 answers가 온다)
     if (Number.isInteger(body.page)) return NextResponse.json({ count: 0, problems: [], answers: extracted.answers });

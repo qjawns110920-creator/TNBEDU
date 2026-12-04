@@ -132,6 +132,7 @@ export default function MathBankPage() {
   const [ingestLog, setIngestLog] = useState("");
   const stopRef = useRef(false);
   const [pageFrom, setPageFrom] = useState("");
+  const [answerFile, setAnswerFile] = useState<File | null>(null); // 함께 읽을 정답·해설 PDF(선택)
   const [pageTo, setPageTo] = useState("");
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [savingDrafts, setSavingDrafts] = useState(false);
@@ -340,6 +341,30 @@ export default function MathBankPage() {
           failed.push(page);
         }
       }
+      // 함께 고른 정답·해설 파일: 모든 쪽에서 정답만 읽는다
+      const failedAns: number[] = [];
+      if (answerFile && !stopRef.current) {
+        setIngestLog("정답·해설 파일 여는 중...");
+        const adoc = await openPages(answerFile);
+        for (let page = 1; page <= adoc.count; page++) {
+          if (stopRef.current) break;
+          setIngestLog(`정답·해설 ${page}/${adoc.count}쪽 읽는 중 · 문제 ${found}개, 지금까지 정답 ${parsePrintedAnswers(printed).length}개`);
+          try {
+            const img = pageToJpeg(await adoc.render(page));
+            const res = await fetch("/api/math-problems/ingest", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ base64: img.base64, mediaType: img.mime, page, answerKey: true }),
+            });
+            const r = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(r.error || "인식 실패");
+            printed.push(...((r.answers ?? []) as PrintedAnswer[]));
+          } catch (e) {
+            console.warn(`정답 ${page}쪽 인식 실패`, e);
+            failedAns.push(page);
+          }
+        }
+      }
       // 정답·해설 쪽이 있었으면 번호를 맞춰 정답을 넣는다. 이 파일에 없는 번호는 같은 출처의 은행 문제에 넣는다
       let answerNote = "";
       const answers = parsePrintedAnswers(printed);
@@ -368,7 +393,8 @@ export default function MathBankPage() {
           answerNote +
           (failed.length
             ? ` 실패한 쪽: ${failed.join(", ")} — 시작·끝 쪽을 그 쪽으로 맞추고 같은 파일을 다시 올리면 그 쪽만 읽어요.`
-            : "")
+            : "") +
+          (failedAns.length ? ` 정답·해설에서 못 읽은 쪽: ${failedAns.join(", ")}.` : "")
       );
     } catch (e) {
       setIngestLog(`${e instanceof Error ? e.message : "오류"} · 찾은 문제 ${found}개는 확인 목록에 있어요`);
@@ -574,7 +600,27 @@ export default function MathBankPage() {
             ))}
           </select>
         </div>
+        <p className="text-xs text-gray-500">정답·해설 PDF가 따로 있으면 <b>먼저 &quot;+ 정답·해설 PDF 함께 넣기&quot;로 고른 뒤</b> 문제 PDF를 올리세요. 번호를 맞춰 정답을 미리 넣어 둬요.</p>
         <div className="flex items-center gap-3 flex-wrap">
+          <label className={`inline-flex items-center gap-1 px-3 py-2 text-sm rounded-lg border cursor-pointer ${answerFile ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-gray-300 text-gray-700 hover:bg-gray-50"}`}>
+            {answerFile ? `정답·해설: ${answerFile.name}` : "+ 정답·해설 PDF 함께 넣기(선택)"}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,application/pdf"
+              className="hidden"
+              disabled={ingesting}
+              data-testid="answer-file"
+              onChange={(e) => {
+                setAnswerFile(e.target.files?.[0] ?? null);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {answerFile && !ingesting && (
+            <button onClick={() => setAnswerFile(null)} className="text-xs text-gray-500 hover:text-red-600" aria-label="정답·해설 파일 빼기">
+              ✕ 빼기
+            </button>
+          )}
           <label
             className={`inline-block px-4 py-2.5 text-sm font-medium rounded-lg cursor-pointer ${
               ingesting ? "bg-emerald-200 text-emerald-600" : "bg-emerald-700 text-white hover:bg-emerald-800"
