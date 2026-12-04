@@ -105,6 +105,11 @@ Vercel에서 **Add New → Project → GitHub 저장소 `TNBEDU` 가져오기**�
 **새 칸 자동 덧붙이기(2026-12-03부터):** 기존 표에 새 칸만 더하는 변경은 `src/lib/db-bootstrap.ts`의 `ADDED_COLUMNS` 목록에 적어 두면, 서버가 켜질 때(`src/instrumentation.ts`) 빠진 칸만 `ALTER TABLE ... ADD COLUMN`으로 덧붙입니다. 지우거나 바꾸는 문장은 절대 실행하지 않고, 이미 있으면 아무것도 안 합니다. 그래도 **PR을 merge하기 전에 관리 → 데이터 백업을 먼저 받고**, PR merge를 원장님 승인으로 봅니다. 덧붙인 기록은 Vercel 로그에 "DB에 새 칸을 덧붙입니다"로 남습니다.
 - 2026-12-03: MathProblem에 `figureRedrawImageId`(AI가 새로 그린 그림), `useFigureRedraw`(새 그림 쓰기) 추가
 
+**새 표 자동 만들기(2026-12-04부터):** 새 기능이 **새 표**를 쓰면, 서버가 켜질 때 운영 DB에 없는 표와 그 색인만 `CREATE TABLE/INDEX IF NOT EXISTS`로 만듭니다(`planMissingTables`). 있는 표는 건드리지 않습니다. 기록은 Vercel 로그에 "DB에 새 표를 만듭니다"로 남습니다. 이때도 merge 전에 백업을 받습니다.
+- 2026-12-04: 입학테스트 `PlacementTest`·`PlacementAnswer` 표 새로 만들기, Worksheet에 `isPlacement`(입학테스트용) 칸 추가
+
+**입학테스트 응시자 개인정보(2026-12-04 원장님 결정):** 등록하지 않은 응시자의 이름·학교·연락처·메모는 응시 6개월(183일) 뒤 지웁니다. 매일 백업 크론(`/api/cron/backup`)이 백업을 올린 **뒤에** 지우고, 결과에 `placementPiiPurged`(지운 건수)를 남깁니다. 백업 파일은 30일간 남으므로, 지운 정보도 백업에는 최대 30일 더 남았다가 사라집니다.
+
 ## 나중에 고칠 것
 - **AI 그림 새로 그리기 품질**(2026-12-04): 실제 그래프·도형 문제로 써 보니 원본과 잘 맞지 않았다. 고칠 때까지 올릴 때 자동으로 그리지 않고 버튼으로만 그린다(`math-bank/page.tsx`). 고칠 때는 잘 안 된 사례 캡처(원본·새 그림)와 틀린 점부터 모으고, 그리는 지시문(`claude.ts`의 `redrawFigure`)·모델·생각하기(thinking) 사용을 비교한 뒤 자동 그리기를 다시 켤지 정한다.
 
