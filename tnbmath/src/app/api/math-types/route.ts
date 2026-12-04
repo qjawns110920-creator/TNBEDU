@@ -13,5 +13,6 @@ export async function GET() {
     _count: { _all: true },
   });
   const counts = Object.fromEntries(rows.map((r) => [r.typeCode as string, r._count._all]));
-  return NextResponse.json({ ...MATH_TYPES, counts });
+  const untyped = await prisma.mathProblem.count({ where: { typeCode: null } });
+  return NextResponse.json({ ...MATH_TYPES, counts, untyped });
 }

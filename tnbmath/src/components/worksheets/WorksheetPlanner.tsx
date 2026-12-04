@@ -153,12 +153,13 @@ export default function WorksheetPlanner({
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "문제를 고르지 못했어요.");
-      if (!d.problems?.length) throw new Error("조건에 맞는 문제가 없어요. 유형을 더 고르거나 조건을 넓혀 보세요.");
+      if (!d.problems?.length)
+        throw new Error(`조건에 맞는 문제가 없어요.${d.funnel ? ` (${d.funnel})` : ""} 0개가 된 조건을 넓히거나 유형을 더 골라 보세요.`);
       const notes = [`${Object.keys(d.perType ?? {}).length}개 유형에서 ${d.problems.length}문제를 골랐어요.`];
       if (d.shortage?.["전체"]) {
         const loosen = [diffs.size ? "난이도" : "", format !== "all" ? "문제 형식" : "", source !== "all" ? "출처" : ""].filter(Boolean);
         notes.push(
-          `조건에 맞는 문제가 ${d.shortage["전체"]}개 모자랐어요${loosen.length ? ` — ${loosen.join("·")} 조건을 넓히거나` : " —"} 유형을 더 골라 보세요.`
+          `조건에 맞는 문제가 ${d.shortage["전체"]}개 모자랐어요${d.funnel ? ` (${d.funnel})` : ""}${loosen.length ? ` — ${loosen.join("·")} 조건을 넓히거나` : " —"} 유형을 더 골라 보세요.`
         );
       }
       if (d.excludedByClass) notes.push(`고른 반이 이미 받은 문제 ${d.excludedByClass}개는 뺐어요.`);
@@ -214,6 +215,11 @@ export default function WorksheetPlanner({
             <input type="checkbox" checked={onlyWithProblems} onChange={(e) => setOnlyWithProblems(e.target.checked)} className="accent-emerald-700" />
             문제은행에 문제가 있는 유형만 보기
           </label>
+          {types?.untyped ? (
+            <p className="text-xs text-amber-700">
+              유형이 비어 있는 문제 {types.untyped}개는 여기서 고를 수 없어요. 문제은행에서 유형을 붙이면 나타나요.
+            </p>
+          ) : null}
         </div>
 
         <div className="p-2 md:p-3 max-h-[62vh] overflow-y-auto text-sm" data-testid="type-tree">

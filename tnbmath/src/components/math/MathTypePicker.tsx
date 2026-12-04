@@ -7,6 +7,7 @@ export interface MathTypesData {
   version: string;
   courses: MathTypeCourse[];
   counts: Record<string, number>; // 유형 코드별 은행 문제 수
+  untyped?: number; // 유형이 비어 있는 문제 수
 }
 
 // 코드표는 크니까 한 번만 받아 두고 여러 화면이 같이 쓴다

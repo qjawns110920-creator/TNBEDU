@@ -52,3 +52,24 @@ describe("1단계 요청 정리", () => {
     expect(p).toEqual({ typeCodes: ["A"], count: 20, difficulties: ["중하"], format: "choice", source: "all", excludeClassId: null, excludeIds: [] });
   });
 });
+
+import { funnelText, planFunnel } from "@/lib/worksheet-plan";
+describe("어느 조건에서 줄었나", () => {
+  const r = (sourceType: string | null, difficulty: string | null, isChoice = false, excluded = false) => ({ sourceType, difficulty, isChoice, excluded });
+  const rows = [r("기출", "중"), r(null, "중"), r("교재", "킬러", true), r(null, "상", false, true)];
+  it("기출 제외는 출처 종류가 빈 문제를 남긴다", () => {
+    const f = planFunnel(rows, { source: "no-past", format: "all", difficulties: [], excludeClassId: null });
+    expect(f[1]).toEqual({ label: "출처: 기출 제외", count: 3 });
+  });
+  it("처음 0이 된 조건까지 한 줄로", () => {
+    const f = planFunnel(rows, { source: "all", format: "all", difficulties: ["중하"], excludeClassId: null });
+    expect(funnelText(f)).toBe("고른 유형의 문제 4개 → 난이도: 중하 0개");
+    const g = planFunnel(rows, { source: "all", format: "free", difficulties: ["상"], excludeClassId: "c1" });
+    expect(funnelText(g)).toBe("고른 유형의 문제 4개 → 형식: 주관식 3개 → 난이도: 상 1개 → 반이 받은 문제·담은 문제 빼기 0개");
+    expect(funnelText(planFunnel(rows, { source: "all", format: "all", difficulties: ["최상"], excludeClassId: null }))).toBe("고른 유형의 문제 4개 → 난이도: 최상 1개");
+    const blank = [...rows, r(null, null)];
+    expect(funnelText(planFunnel(blank, { source: "all", format: "all", difficulties: ["중하"], excludeClassId: null }))).toBe(
+      "고른 유형의 문제 5개 → 난이도: 중하(난이도가 비어 있는 1문제는 빠짐) 0개"
+    );
+  });
+});

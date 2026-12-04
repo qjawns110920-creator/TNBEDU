@@ -4,7 +4,7 @@ import { requireStaff } from "@/lib/api-auth";
 import type { Difficulty } from "@/lib/difficulty";
 import { detectChoicesCount } from "@/lib/math-worksheet";
 import { pickByPlan } from "@/lib/worksheet-compose";
-import { parsePlanBody } from "@/lib/worksheet-plan";
+import { funnelText, parsePlanBody, planFunnel } from "@/lib/worksheet-plan";
 
 // 학습지 만들기 1단계: 고른 유형·조건으로 문제를 고른다(저장하지 않음. 2단계 다듬기 화면에 담긴다)
 // body: { typeCodes: 유형코드[], count, difficulties?: 난이도[], format?: all|choice|free, source?: all|no-past|past-only,
@@ -17,18 +17,19 @@ export async function POST(request: NextRequest) {
 
   const where: Record<string, unknown> = {};
   if (plan.typeCodes.length) where.typeCode = { in: plan.typeCodes };
-  if (plan.source === "no-past") where.NOT = { sourceType: "기출" };
-  if (plan.source === "past-only") where.sourceType = "기출";
-
+  // 출처·형식은 여기서 거른다(DB의 NOT 조건은 출처 종류가 빈 문제까지 빼 버리므로)
   const rows = await prisma.mathProblem.findMany({
     where,
-    select: { id: true, difficulty: true, dupKey: true, typeCode: true, problemLatex: true },
+    select: { id: true, difficulty: true, dupKey: true, typeCode: true, problemLatex: true, sourceType: true },
     take: 5000,
   });
-  const candidates = rows.filter((r) => {
-    if (plan.format === "all") return true;
-    const choice = detectChoicesCount(r.problemLatex) === 5;
-    return plan.format === "choice" ? choice : !choice;
+  const withChoice = rows.map((r) => ({ ...r, isChoice: detectChoicesCount(r.problemLatex) === 5 }));
+  const candidates = withChoice.filter((r) => {
+    if (plan.source === "past-only" && r.sourceType !== "기출") return false;
+    if (plan.source === "no-past" && r.sourceType === "기출") return false;
+    if (plan.format === "choice") return r.isChoice;
+    if (plan.format === "free") return !r.isChoice;
+    return true;
   });
 
   // 고른 반이 숙제로 받은 학습지의 문제(같은 문제의 다른 사본도 비교 글자로 뺀다)
@@ -55,6 +56,18 @@ export async function POST(request: NextRequest) {
     excludeIds: [...plan.excludeIds, ...classIds],
     excludeKeys: [...already, ...classKeys],
   });
+  // 모자라면 어느 조건에서 줄었는지
+  const excludedSet = new Set([...plan.excludeIds, ...classIds]);
+  const excludedKeys = new Set([...already, ...classKeys]);
+  const funnel =
+    ids.length < plan.count
+      ? funnelText(
+          planFunnel(
+            withChoice.map((r) => ({ sourceType: r.sourceType, difficulty: r.difficulty, isChoice: r.isChoice, excluded: excludedSet.has(r.id) || (!!r.dupKey && excludedKeys.has(r.dupKey)) })),
+            plan
+          )
+        )
+      : null;
   const full = ids.length ? await prisma.mathProblem.findMany({ where: { id: { in: ids } } }) : [];
   const byId = new Map(full.map((r) => [r.id, r]));
   return NextResponse.json({
@@ -63,5 +76,6 @@ export async function POST(request: NextRequest) {
     perType,
     matched: candidates.length,
     excludedByClass: classIds.length,
+    funnel,
   });
 }
