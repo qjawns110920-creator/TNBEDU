@@ -105,14 +105,9 @@ export function validateProfile(p: {
   return { name, grade, school, parentPhone };
 }
 
-// 보관 기간이 지나 이름·연락처를 지울 대상인지(학생으로 등록한 응시자는 지우지 않는다)
-export function piiExpired(
-  p: { createdAt: Date; studentId: string | null; piiDeletedAt: Date | null },
-  now: Date,
-  days = PII_RETENTION_DAYS
-): boolean {
-  if (p.studentId || p.piiDeletedAt) return false;
-  return now.getTime() - p.createdAt.getTime() > days * 24 * 60 * 60 * 1000;
+// 이 시각보다 먼저 만든 미등록 응시 기록은 이름·연락처를 지운다(보관 기간 6개월)
+export function piiCutoff(now: Date, days = PII_RETENTION_DAYS): Date {
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 }
 
 export { CONSENT_TEXT } from "@/lib/placement-consent";

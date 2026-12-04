@@ -1,6 +1,6 @@
 // 입학테스트 DB 읽기·저장(선생님 API와 응시 API가 함께 쓴다)
 import { prisma } from "@/lib/db";
-import { gradePlacement, type PlacementItemMeta } from "@/lib/placement";
+import { gradePlacement, piiCutoff, PII_RETENTION_DAYS, type PlacementItemMeta } from "@/lib/placement";
 
 export function loadPlacement(id: string) {
   return prisma.placementTest.findUnique({
@@ -42,4 +42,15 @@ export async function gradeAndStorePlacement(
     }),
   ]);
   return g;
+}
+
+// 보관 기간(6개월)이 지난 미등록 응시자의 이름·학교·연락처·메모를 지운다(점수·학년·문항별 답은 이름 없이 남김).
+// 매일 새벽 자동 백업 뒤에 돈다(api/cron/backup). 지운 건수를 돌려준다.
+export async function purgeExpiredPlacementPii(now = new Date(), days = PII_RETENTION_DAYS): Promise<number> {
+  const before = piiCutoff(now, days);
+  const res = await prisma.placementTest.updateMany({
+    where: { studentId: null, piiDeletedAt: null, createdAt: { lt: before } },
+    data: { name: null, school: null, parentPhone: null, memo: null, piiDeletedAt: now },
+  });
+  return res.count;
 }

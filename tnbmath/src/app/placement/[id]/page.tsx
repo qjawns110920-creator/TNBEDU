@@ -61,6 +61,96 @@ interface Test {
   worksheet: { id: string; title: string; grade: string | null };
 }
 
+// 학생으로 등록(새 계정 만들기 또는 이미 가입한 학생과 연결)
+function RegisterPanel({ testId, name, onDone }: { testId: string; name: string; onDone: () => void }) {
+  const [mode, setMode] = useState<"new" | "link">("new");
+  const [username, setUsername] = useState("");
+  const [classId, setClassId] = useState("");
+  const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
+  const [students, setStudents] = useState<{ id: string; name: string; grade: string; username: string }[]>([]);
+  const [studentId, setStudentId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<{ username: string; tempPassword: string } | null>(null);
+
+  useEffect(() => {
+    fetch("/api/classes?termId=current")
+      .then((r) => r.json())
+      .then((d) => setClasses((d.classes ?? []).map((c: { id: string; name: string }) => ({ id: c.id, name: c.name }))))
+      .catch(() => {});
+    fetch("/api/students")
+      .then((r) => r.json())
+      .then((d) => setStudents(d.students ?? []))
+      .catch(() => {});
+  }, []);
+
+  async function submit() {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/placements/${testId}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(mode === "new" ? { mode, username, classId: classId || undefined } : { mode, studentId }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return alert(d.error || "등록하지 못했어요");
+      if (mode === "new") setCreated({ username: d.username, tempPassword: d.tempPassword });
+      else onDone();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (created) {
+    return (
+      <div className="rounded-lg border-2 border-emerald-600 bg-emerald-50 p-4 space-y-2 text-sm">
+        <p className="font-medium text-emerald-900">{name} 학생 계정을 만들었어요. 아래를 학생에게 알려 주세요(이 화면을 닫으면 비밀번호는 다시 볼 수 없어요).</p>
+        <p className="text-lg">아이디 <b className="font-mono">{created.username}</b> · 임시 비밀번호 <b className="font-mono">{created.tempPassword}</b></p>
+        <button onClick={onDone} className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white">확인했어요</button>
+      </div>
+    );
+  }
+
+  // 같은 이름 학생을 위로
+  const sorted = [...students].sort((a, b) => Number(b.name === name) - Number(a.name === name));
+  return (
+    <div className="space-y-3 text-sm">
+      <div className="flex rounded-lg border border-gray-300 overflow-hidden w-fit">
+        {(["new", "link"] as const).map((m) => (
+          <button key={m} onClick={() => setMode(m)} className={`px-3 py-1.5 ${mode === m ? "bg-emerald-700 text-white" : "bg-white text-gray-700"}`}>
+            {m === "new" ? "새 학생 계정 만들기" : "이미 가입한 학생과 연결"}
+          </button>
+        ))}
+      </div>
+      {mode === "new" ? (
+        <div className="flex flex-wrap gap-2 items-center">
+          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="학생 아이디(영문·숫자)" className="border border-gray-300 rounded-lg px-3 py-2" />
+          <select value={classId} onChange={(e) => setClassId(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2">
+            <option value="">반은 나중에</option>
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+          <span className="text-xs text-gray-500">이름·학년·학부모 연락처는 응시 기록에서 가져와요.</span>
+        </div>
+      ) : (
+        <select value={studentId} onChange={(e) => setStudentId(e.target.value)} className="border border-gray-300 rounded-lg px-3 py-2 min-w-[260px]">
+          <option value="">학생 고르기</option>
+          {sorted.map((st) => (
+            <option key={st.id} value={st.id}>{st.name} ({st.grade} · {st.username})</option>
+          ))}
+        </select>
+      )}
+      <button
+        onClick={submit}
+        disabled={busy || (mode === "new" ? !username.trim() : !studentId)}
+        className="px-4 py-2 rounded-lg bg-emerald-700 text-white font-medium disabled:opacity-50"
+      >
+        {busy ? "등록 중..." : "학생으로 등록"}
+      </button>
+    </div>
+  );
+}
+
 const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
 const ACADEMY_KEY = "worksheet-print-academy"; // 학습지 인쇄에서 고친 학원 이름을 같이 쓴다
 
@@ -426,6 +516,21 @@ export default function PlacementDetailPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* 학생으로 등록 */}
+      {submitted && !test.piiDeletedAt && (
+        <div className="print:hidden bg-white rounded-xl shadow-sm border border-gray-100 p-5 space-y-3">
+          <h3 className="font-semibold text-gray-800">학생으로 등록</h3>
+          {test.student ? (
+            <p className="text-sm text-gray-700">
+              등록함: <Link href={`/students/${test.student.id}`} className="text-emerald-700 underline">{test.student.name}</Link> (아이디 {test.student.username})
+              {test.registeredAt && ` · ${new Date(test.registeredAt).toLocaleDateString("ko-KR")}`}
+            </p>
+          ) : (
+            <RegisterPanel testId={test.id} name={test.name ?? ""} onDone={load} />
+          )}
         </div>
       )}
 
