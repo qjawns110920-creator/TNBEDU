@@ -202,9 +202,11 @@ export default function WorksheetPlanner({
             <div className="flex gap-1" role="group" aria-label="과정">
               {courses.map((c) => {
                 const n = c.units.flatMap((u) => u.types).filter((t) => selected.has(t.code)).length;
+                const have = sum(c.units.flatMap((u) => u.types.map((t) => t.code)));
                 return (
                   <button key={c.code} onClick={() => setCourseCode(c.code)} aria-pressed={course?.code === c.code} className={`${chip(course?.code === c.code)} rounded-full`}>
                     {c.name}
+                    <span className={`ml-1 text-xs ${have ? "text-gray-500" : "text-gray-300"}`}>{have}</span>
                     {n > 0 && <span className="ml-1 text-xs text-emerald-700">✓{n}</span>}
                   </button>
                 );
@@ -227,6 +229,11 @@ export default function WorksheetPlanner({
             <p className="p-6 text-center text-gray-400">유형코드표를 불러오는 중...</p>
           ) : !course ? (
             <p className="p-6 text-center text-gray-400">과정이 없어요.</p>
+          ) : onlyWithProblems && sum(course.units.flatMap((u) => u.types.map((t) => t.code))) === 0 ? (
+            <div className="p-6 text-center text-sm text-gray-500 space-y-1" data-testid="empty-course">
+              <p className="font-medium text-gray-700">{course.name}에는 유형이 붙은 문제가 아직 없어요.</p>
+              <p>문제은행에 이 과정 문제를 올리고 유형을 붙이면 여기에 나와요. 숫자가 있는 다른 과정을 골라 보세요.</p>
+            </div>
           ) : (
             <TreeRow
               depth={0}
@@ -389,18 +396,24 @@ export default function WorksheetPlanner({
               ? "왼쪽에서 단원이나 유형을 체크하세요."
               : `고른 유형의 문제 ${available}개 중에서 골라요${selectedCourses.length > 1 ? ` (${selectedCourses.join(", ")})` : ""}.`}
           </p>
-          {err && <p className="text-sm text-red-600">{err}</p>}
+          {selected.size > 0 && available === 0 ? (
+            <p className="text-sm text-red-600" data-testid="no-problem">
+              고른 유형에는 문제은행 문제가 하나도 없어요. 오른쪽에 숫자(문제 수)가 있는 유형을 골라 주세요.
+            </p>
+          ) : (
+            err && <p className="text-sm text-red-600">{err}</p>
+          )}
           {hasRows ? (
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => run("append")} disabled={busy} className="px-3 py-2.5 text-sm font-medium rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">
+              <button onClick={() => run("append")} disabled={busy || (selected.size > 0 && available === 0)} className="px-3 py-2.5 text-sm font-medium rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">
                 담은 문제 뒤에 더하기
               </button>
-              <button onClick={() => run("replace")} disabled={busy} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
+              <button onClick={() => run("replace")} disabled={busy || (selected.size > 0 && available === 0)} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
                 {busy ? "고르는 중..." : "새로 담기 →"}
               </button>
             </div>
           ) : (
-            <button onClick={() => run("replace")} disabled={busy} className="w-full px-4 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
+            <button onClick={() => run("replace")} disabled={busy || (selected.size > 0 && available === 0)} className="w-full px-4 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
               {busy ? "고르는 중..." : "다음 단계 →"}
             </button>
           )}
