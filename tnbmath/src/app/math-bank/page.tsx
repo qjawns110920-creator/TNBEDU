@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import MathText from "@/components/MathText";
+import VariantPanel from "@/components/math/VariantPanel";
+import { SAVED_CHECK_LABEL, VARIANT_KIND_LABEL, canMakeVariant, type SavedVariantCheck, type VariantKind } from "@/lib/math-variant";
 import FigureCropper from "@/components/math/FigureCropper";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
 import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/math/FigureRedrawPanel";
@@ -27,6 +29,9 @@ interface MathProblem {
   figureRedrawImageId: string | null; // AI가 새로 그린 그림
   useFigureRedraw: boolean; // 켜져 있으면 인쇄·학생 앱에 새 그림을 쓴다
   typeCode: string | null;
+  variantOfId: string | null; // AI 변형 문제면 원본 id
+  variantKind: string | null;
+  variantCheck: string | null;
 }
 
 // AI가 새로 그린 그림(확인 목록용, 아직 저장 전)
@@ -189,6 +194,7 @@ export default function MathBankPage() {
   // 선택(학습지 만들기) — 필터를 바꿔도·새로고침해도 유지, 선택한 순서 = 학습지 순서
   const [selected, setSelected] = useState<string[]>([]);
   const [showOriginal, setShowOriginal] = useState<Record<string, boolean>>({});
+  const [variantOpen, setVariantOpen] = useState<Record<string, boolean>>({});
   const [cropping, setCropping] = useState<MathProblem | null>(null);
   const [editing, setEditing] = useState<MathProblem | null>(null);
   // 저장된 문제의 그림 다시 그리기 진행 상태
@@ -237,8 +243,9 @@ export default function MathBankPage() {
     }
   }, [selected]);
 
-  async function load() {
-    setLoading(true);
+  // quiet: 목록을 "불러오는 중"으로 바꾸지 않고 조용히 새로 고친다(열린 변형 패널의 저장 전 문제가 사라지지 않게)
+  async function load(quiet = false) {
+    if (!quiet) setLoading(true);
     const sp = new URLSearchParams();
     if (fGrade) sp.set("grade", fGrade);
     if (fUnit) sp.set("unit", fUnit);
@@ -739,6 +746,12 @@ export default function MathBankPage() {
                         학생 앱 비공개
                       </span>
                     )}
+                    {p.variantOfId && (
+                      <span className="px-1.5 py-0.5 rounded bg-violet-100 text-violet-800" title="AI가 만든 변형 문제">
+                        AI {VARIANT_KIND_LABEL[(p.variantKind as VariantKind) ?? "number"] ?? "변형"}
+                        {p.variantCheck ? ` · ${SAVED_CHECK_LABEL[p.variantCheck as SavedVariantCheck] ?? ""}` : ""}
+                      </span>
+                    )}
                     {p.grade && <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">{p.grade}</span>}
                     {p.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
                     {p.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{p.difficulty}</span>}
@@ -756,6 +769,19 @@ export default function MathBankPage() {
                       <button onClick={() => setEditing(p)} className="text-emerald-700 hover:text-emerald-900">
                         고치기
                       </button>
+                      {(() => {
+                        const can = canMakeVariant(p);
+                        return (
+                          <button
+                            onClick={() => can.ok && setVariantOpen((s) => ({ ...s, [p.id]: !s[p.id] }))}
+                            disabled={!can.ok}
+                            title={can.ok ? "AI가 숫자·구조를 바꾼 변형 문제를 만들어요" : can.reason}
+                            className="text-violet-700 hover:text-violet-900 disabled:text-gray-300 disabled:cursor-not-allowed"
+                          >
+                            {variantOpen[p.id] ? "변형 닫기" : "AI 변형"}
+                          </button>
+                        );
+                      })()}
                       {p.cropImageId && (
                         <button
                           onClick={() => setShowOriginal((s) => ({ ...s, [p.id]: !s[p.id] }))}
@@ -793,6 +819,7 @@ export default function MathBankPage() {
                       onRedraw={(note) => redrawSaved(p.id, note)}
                     />
                   )}
+                  {variantOpen[p.id] && <VariantPanel problemId={p.id} originalLatex={p.problemLatex} onSaved={() => load(true)} />}
                   {showOriginal[p.id] && p.cropImageId && (
                     <div className="border border-dashed border-gray-300 rounded p-2">
                       <p className="text-xs text-gray-400 mb-1">원본(인식이 맞는지 비교용)</p>

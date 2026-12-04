@@ -234,6 +234,9 @@ model MathProblem {
   useFigureRedraw     Boolean  @default(false) // 선생님이 확인하고 '새 그림 쓰기'를 눌렀을 때만 true
   typeCode      String? // 유형코드표(src/data/math-types.json)의 유형 코드, 예 M1-1-01-07
   dupKey        String? // 중복 검사용 비교 글자(src/lib/math-duplicate.ts의 duplicateKey)
+  variantOfId   String? // AI 변형 문제면 원본 문제 id(원본을 지워도 변형은 남는다)
+  variantKind   String? // number(숫자 변형) | structure(구조 변형)
+  variantCheck  String? // 저장할 때의 정답 확인 결과: verified | unverifiable | edited(선생님이 고침)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

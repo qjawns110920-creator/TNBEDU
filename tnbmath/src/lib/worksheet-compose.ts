@@ -80,12 +80,20 @@ export interface SimilarTarget {
   difficulty: string | null;
   grade: string | null;
   dupKey: string | null;
+  variantOfId?: string | null; // AI 변형 문제면 원본 id
+}
+
+// 같은 원본에서 나온 문제인지(원본↔변형, 변형끼리)
+export function sameFamily(t: SimilarTarget, c: SimilarTarget): boolean {
+  return c.variantOfId === t.id || (!!t.variantOfId && (t.variantOfId === c.id || t.variantOfId === c.variantOfId));
 }
 
 // 비슷한 정도 점수: 같은 유형 > 같은 단원 > 같은 난이도 > 같은 학년. 0이면 비슷하지 않음
 export function similarScore(t: SimilarTarget, c: SimilarTarget): number {
   if (c.id === t.id) return 0;
   if (t.dupKey && c.dupKey === t.dupKey) return 0; // 같은 문제는 "비슷한 문제"가 아니다
+  // 이 문제의 AI 변형(또는 원본·형제 변형)이 가장 비슷하다
+  if (sameFamily(t, c)) return 100 + (t.difficulty && c.difficulty === t.difficulty ? 2 : 0);
   let s = 0;
   if (t.typeCode && c.typeCode === t.typeCode) s += 8;
   else if (t.typeCode && c.typeCode && c.typeCode.split("-").slice(0, 3).join("-") === t.typeCode.split("-").slice(0, 3).join("-")) s += 4; // 같은 소단원
