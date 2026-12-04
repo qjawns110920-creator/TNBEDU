@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import type { AiKind } from "@/lib/ai-cost";
 import { sanitizeSvg } from "@/lib/figure-svg";
+import { parsePrintedAnswers, type PrintedAnswer } from "@/lib/math-answer-fill";
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -146,7 +147,7 @@ export async function extractMathProblems(input: {
   base64: string;
   mediaType: string;
   hint?: { source?: string; grade?: string };
-}): Promise<{ problems: ExtractedMathProblem[] }> {
+}): Promise<{ problems: ExtractedMathProblem[]; answers: PrintedAnswer[] }> {
   const { base64, mediaType, hint } = input;
   const isPdf = mediaType === "application/pdf";
   const mediaBlock = isPdf
@@ -177,11 +178,15 @@ export async function extractMathProblems(input: {
   · figureBox: 그림·그래프·도형·표가 있을 때 그것만 감싸는 사각형 [x0,y0,x1,y1] (없으면 생략)
   · 2단 편집이면 각 문항은 자기 단 안에만 있다. 이웃 문항이 겹치지 않게 잡는다.
 - 쪽 맨 위에 이전 쪽에서 이어진 문항의 일부만 있으면 그 부분은 제외한다.
-- 정답표·해설만 있는 쪽이면 {"problems":[]} 를 출력한다.
+- 정답표·정답과 해설 쪽이면 problems는 빈 배열로 두고, 인쇄된 정답을 answers에 문항 번호별로 적는다.
+  · 쪽에 인쇄된 정답만 옮긴다. 직접 풀어서 채우지 않는다. 해설만 있으면 해설에 표시된 최종 답(예: "정답 ③", "∴ 12")을 적는다.
+  · 객관식은 ①~⑤ 원문자로, 주관식은 최종 답만(수식은 $ 없이 LaTeX).
+  · 번호가 분명하지 않은 답은 적지 않는다.
+- 문제 쪽이면 answers는 생략한다.
 ${hint?.grade ? `- 학년 힌트: ${hint.grade}` : ""}
 ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
 반드시 아래 JSON만 출력(다른 텍스트 금지):
-{"problems":[{"number":1,"problemLatex":"...","solution":"...","unit":"...","difficulty":"중","box":[60,120,480,430],"figureBox":[120,260,420,400]}]}`;
+{"problems":[{"number":1,"problemLatex":"...","solution":"...","unit":"...","difficulty":"중","box":[60,120,480,430],"figureBox":[120,260,420,400]}],"answers":[{"number":63,"answer":"③"}]}`;
 
   const parsed = await askJson(
     "mathExtract",
@@ -208,7 +213,7 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
       box: parseBox(p.box),
       figureBox: parseBox(p.figureBox),
     }));
-  return { problems };
+  return { problems, answers: parsePrintedAnswers(parsed.answers) };
 }
 
 // 문제 그림(잘라 낸 원본 이미지)을 보고 인쇄용 깨끗한 SVG로 새로 그린다.
@@ -284,4 +289,9 @@ export async function classifyMathTypes(system: string, user: string): Promise<u
     },
     "유형 분류 결과를 읽지 못했어요."
   );
+}
+
+// 문제은행 정답 채우기용 풀이(같은 글을 두 번 따로 보내 답이 같을 때만 쓴다). 글은 math-variant의 buildSolvePrompt
+export async function solveForAnswers(prompt: string): Promise<unknown> {
+  return askJson("autoAnswer", { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] }, "풀이 결과를 읽지 못했어요.");
 }

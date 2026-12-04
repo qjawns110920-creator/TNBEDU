@@ -29,6 +29,11 @@ export async function PATCH(
     }
     data.useFigureRedraw = body.useFigureRedraw;
   }
+  // 정답을 바꾸면 '선생님이 넣은 정답'으로 표시(같은 값을 다시 보내면 그대로 둔다)
+  if ("answer" in data) {
+    const cur = await prisma.mathProblem.findUnique({ where: { id }, select: { answer: true } });
+    if ((cur?.answer ?? null) !== data.answer) data.answerSource = data.answer ? "선생님" : null;
+  }
   // 난이도는 5단계만(예전 "킬러"는 "최상"으로 저장)
   if (typeof data.difficulty === "string") {
     const d = normalizeDifficulty(data.difficulty);

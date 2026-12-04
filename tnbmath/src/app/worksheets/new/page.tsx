@@ -21,6 +21,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import MathText from "@/components/MathText";
 import VariantPanel from "@/components/math/VariantPanel";
+import { runAutoAnswer } from "@/lib/auto-type-client";
 import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
@@ -37,6 +38,7 @@ interface Problem {
   number: number | null;
   problemLatex: string;
   answer: string | null;
+  answerSource?: string | null; // "정답지" | "AI풀이" | "선생님"
   typeCode: string | null;
 }
 
@@ -92,6 +94,7 @@ function Composer() {
   const [restored, setRestored] = useState(false);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
+  const [answerNote, setAnswerNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ id: string; title: string } | null>(null);
   // 1단계(범위·조건 고르기) → 2단계(다듬기). 담은 문제가 있으면 2단계부터
@@ -158,6 +161,36 @@ function Composer() {
   }
 
   // 비슷한 문제: mode="add"면 그 문제 바로 뒤에 하나 더, "swap"이면 그 문제를 바꾼다
+  // 정답이 빈 문제를 AI 풀이로 채우기(문제은행에도 저장)
+  const blankAnswers = rows.filter((r) => !r.answer.trim()).length;
+  const [answerBusy, setAnswerBusy] = useState(false);
+  async function fillAnswers() {
+    const ids = rows.filter((r) => !r.answer.trim()).map((r) => r.problem.id);
+    if (!ids.length) return;
+    setAnswerBusy(true);
+    setError("");
+    setAnswerNote("");
+    try {
+      const r = await runAutoAnswer({ ids, onProgress: (done, left) => setAnswerNote(`AI가 푸는 중… ${done}개 채움, ${left}개 남음`) });
+      setRows((rs) =>
+        rs.map((row) => {
+          const a = r.answers[row.problem.id];
+          if (!a || row.answer.trim()) return row;
+          return { ...row, answer: a, problem: { ...row.problem, answer: a, answerSource: "AI풀이" } };
+        })
+      );
+      setAnswerNote(
+        `AI 풀이로 ${r.filled}개 채웠어요(노란 'AI 풀이 · 확인' 표시는 한 번 확인해 주세요).` +
+          (r.failed ? ` ${r.failed}개는 두 풀이가 달라 비워 두었어요.` : "") +
+          (r.figure ? ` 그림이 있는 ${r.figure}개는 직접 입력해 주세요.` : "")
+      );
+    } catch (e) {
+      setAnswerNote(e instanceof Error ? e.message : "정답 채우기에 실패했어요.");
+    } finally {
+      setAnswerBusy(false);
+    }
+  }
+
   async function similar(i: number, mode: "add" | "swap") {
     setError("");
     const target = rows[i].problem;
@@ -319,6 +352,16 @@ function Composer() {
             <span className="font-semibold text-gray-800">
               {rows.length}문제 · 총 {totalPoints}점
             </span>
+            {blankAnswers > 0 && (
+              <button
+                onClick={fillAnswers}
+                disabled={answerBusy}
+                className="text-xs px-2 py-1 rounded border border-amber-400 text-amber-800 bg-amber-50 hover:bg-amber-100 disabled:opacity-50"
+                title="정답이 빈 문제를 AI가 두 번 따로 풀어, 답이 같을 때만 채워요(그림 문제 제외)"
+              >
+                {answerBusy ? "AI가 푸는 중…" : `정답 빈 문제 ${blankAnswers}개 AI로 채우기`}
+              </button>
+            )}
             <button
               disabled={rows.length === 0}
               onClick={() => {
@@ -350,6 +393,7 @@ function Composer() {
             문제를 끌어서 순서를 바꿔요. 객관식 정답은 번호로 적어도 돼요(3 → ③).
           </p>
 
+          {answerNote && <p className="text-xs text-amber-800" data-testid="answer-note">{answerNote}</p>}
           {error && <p className="text-sm text-red-600">{error}</p>}
 
           {saved ? (
@@ -485,6 +529,11 @@ function SheetRow({
               />
             </label>
             {shown && shown !== row.answer.trim() && <span className="text-emerald-700">→ {shown}</span>}
+            {p.answerSource === "AI풀이" && row.answer.trim() && p.answer && row.answer.trim() === answerFromStoredValue(p.answer, cc, p.problemLatex) && (
+              <span className="px-1 rounded bg-amber-50 text-amber-700" title="AI가 두 번 따로 풀어 같은 답이 나온 정답이에요. 한 번 확인해 주세요.">
+                AI 풀이 · 확인
+              </span>
+            )}
             <label className="flex items-center gap-1">
               배점
               <input

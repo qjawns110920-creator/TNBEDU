@@ -37,10 +37,10 @@ export async function POST(request: NextRequest) {
     );
   }
   if (extracted.problems.length === 0) {
-    // 쪽 단위 업로드에선 정답표·빈 쪽 등 문항 없는 쪽이 정상적으로 나온다
-    if (Number.isInteger(body.page)) return NextResponse.json({ count: 0, problems: [] });
+    // 쪽 단위 업로드에선 정답표·빈 쪽 등 문항 없는 쪽이 정상적으로 나온다(정답 쪽이면 answers가 온다)
+    if (Number.isInteger(body.page)) return NextResponse.json({ count: 0, problems: [], answers: extracted.answers });
     return NextResponse.json({ error: "문제를 인식하지 못했습니다. 더 선명한 이미지로 시도하세요." }, { status: 422 });
   }
 
-  return NextResponse.json({ count: extracted.problems.length, problems: extracted.problems });
+  return NextResponse.json({ count: extracted.problems.length, problems: extracted.problems, answers: extracted.answers });
 }

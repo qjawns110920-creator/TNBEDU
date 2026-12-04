@@ -52,10 +52,11 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
       'ALTER TABLE "MathProblem" ADD COLUMN "variantOfId" TEXT',
       'ALTER TABLE "MathProblem" ADD COLUMN "variantKind" TEXT',
       'ALTER TABLE "MathProblem" ADD COLUMN "variantCheck" TEXT',
+      'ALTER TABLE "MathProblem" ADD COLUMN "answerSource" TEXT',
     ]);
   });
   it("이미 있으면 아무것도 안 한다(두 번 실행해도 안전)", () => {
-    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck"] })).toEqual([]);
+    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck", "answerSource"] })).toEqual([]);
   });
   it("학습지 표: 분류·만든 사람·휴지통 칸을 덧붙인다", () => {
     expect(planAddColumns({ Worksheet: ["id", "isPlacement"] })).toEqual([
