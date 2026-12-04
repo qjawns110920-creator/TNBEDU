@@ -1,5 +1,5 @@
 // AI 사용량 → 금액 계산(관리자 'AI 사용량' 화면). 단가는 Anthropic 공개 가격(100만 토큰당 달러).
-export type AiKind = "generate" | "verify" | "grade" | "answerKey" | "mathExtract" | "passageExtract" | "vocabExtract" | "figureRedraw" | "variant";
+export type AiKind = "generate" | "verify" | "grade" | "answerKey" | "mathExtract" | "passageExtract" | "vocabExtract" | "figureRedraw" | "variant" | "autoType";
 
 export const AI_KIND_LABEL: Record<AiKind, string> = {
   generate: "문제 만들기",
@@ -11,6 +11,7 @@ export const AI_KIND_LABEL: Record<AiKind, string> = {
   vocabExtract: "단어장 PDF 읽기",
   figureRedraw: "그림 새로 그리기",
   variant: "AI 변형 문제 만들기",
+  autoType: "유형 붙이기",
 };
 
 interface Price {

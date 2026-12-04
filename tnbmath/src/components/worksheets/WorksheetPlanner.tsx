@@ -4,6 +4,7 @@
 // 고른 유형마다 고르게 문제를 뽑아 2단계(다듬기)로 넘긴다.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMathTypes } from "@/components/math/MathTypePicker";
+import { runAutoType } from "@/lib/auto-type-client";
 import type { MathTypeCourse, MathTypeUnit } from "@/lib/math-types";
 import { DIFFICULTIES, type Difficulty } from "@/lib/difficulty";
 import {
@@ -71,7 +72,25 @@ export default function WorksheetPlanner({
   onPicked: (problems: PlannedProblem[], note: string, mode: "replace" | "append", grade: string | null) => void;
   onSkip: () => void;
 }) {
-  const types = useMathTypes(true);
+  const [typesVersion, setTypesVersion] = useState(0);
+  const types = useMathTypes(true, typesVersion);
+  const [autoTyping, setAutoTyping] = useState<string | null>(null); // 진행 문구
+  const [autoTypeBusy, setAutoTypeBusy] = useState(false);
+  async function autoType() {
+    if (!types?.untyped) return;
+    if (!confirm(`유형이 비어 있는 문제 ${types.untyped}개에 AI가 유형을 골라 붙여요.\n(AI 사용료가 조금 들어요. 틀린 유형은 문제은행 '고치기'에서 바꿀 수 있어요.)`)) return;
+    setAutoTyping("AI가 유형을 고르는 중...");
+    setAutoTypeBusy(true);
+    try {
+      const r = await runAutoType({ onProgress: (done, left) => setAutoTyping(`유형을 붙이는 중... ${done}개 완료, ${left}개 남음`) });
+      setAutoTyping(`${r.updated}개에 유형을 붙였어요.${r.failed ? ` ${r.failed}개는 맞는 유형을 못 찾았어요(문제은행에서 직접 골라 주세요).` : ""}`);
+    } catch (e) {
+      setAutoTyping(e instanceof Error ? e.message : "유형 붙이기에 실패했어요.");
+    } finally {
+      setAutoTypeBusy(false);
+      setTypesVersion((v) => v + 1);
+    }
+  }
   const counts = types?.counts ?? {};
   const [level, setLevel] = useState<Level>("고");
   const [courseCode, setCourseCode] = useState("");
@@ -153,12 +172,13 @@ export default function WorksheetPlanner({
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "문제를 고르지 못했어요.");
-      if (!d.problems?.length) throw new Error("조건에 맞는 문제가 없어요. 유형을 더 고르거나 조건을 넓혀 보세요.");
+      if (!d.problems?.length)
+        throw new Error(`조건에 맞는 문제가 없어요.${d.funnel ? ` (${d.funnel})` : ""} 0개가 된 조건을 넓히거나 유형을 더 골라 보세요.`);
       const notes = [`${Object.keys(d.perType ?? {}).length}개 유형에서 ${d.problems.length}문제를 골랐어요.`];
       if (d.shortage?.["전체"]) {
         const loosen = [diffs.size ? "난이도" : "", format !== "all" ? "문제 형식" : "", source !== "all" ? "출처" : ""].filter(Boolean);
         notes.push(
-          `조건에 맞는 문제가 ${d.shortage["전체"]}개 모자랐어요${loosen.length ? ` — ${loosen.join("·")} 조건을 넓히거나` : " —"} 유형을 더 골라 보세요.`
+          `조건에 맞는 문제가 ${d.shortage["전체"]}개 모자랐어요${d.funnel ? ` (${d.funnel})` : ""}${loosen.length ? ` — ${loosen.join("·")} 조건을 넓히거나` : " —"} 유형을 더 골라 보세요.`
         );
       }
       if (d.excludedByClass) notes.push(`고른 반이 이미 받은 문제 ${d.excludedByClass}개는 뺐어요.`);
@@ -201,9 +221,11 @@ export default function WorksheetPlanner({
             <div className="flex gap-1" role="group" aria-label="과정">
               {courses.map((c) => {
                 const n = c.units.flatMap((u) => u.types).filter((t) => selected.has(t.code)).length;
+                const have = sum(c.units.flatMap((u) => u.types.map((t) => t.code)));
                 return (
                   <button key={c.code} onClick={() => setCourseCode(c.code)} aria-pressed={course?.code === c.code} className={`${chip(course?.code === c.code)} rounded-full`}>
                     {c.name}
+                    <span className={`ml-1 text-xs ${have ? "text-gray-500" : "text-gray-300"}`}>{have}</span>
                     {n > 0 && <span className="ml-1 text-xs text-emerald-700">✓{n}</span>}
                   </button>
                 );
@@ -214,6 +236,19 @@ export default function WorksheetPlanner({
             <input type="checkbox" checked={onlyWithProblems} onChange={(e) => setOnlyWithProblems(e.target.checked)} className="accent-emerald-700" />
             문제은행에 문제가 있는 유형만 보기
           </label>
+          {types?.untyped ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="untyped-note">
+              <span>유형이 비어 있는 문제 {types.untyped}개는 여기서 고를 수 없어요.</span>
+              <button
+                onClick={autoType}
+                disabled={autoTypeBusy}
+                className="rounded-md bg-amber-600 px-2.5 py-1 font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                AI로 유형 붙이기
+              </button>
+            </div>
+          ) : null}
+          {autoTyping && <p className="text-xs text-gray-600" data-testid="auto-type-status">{autoTyping}</p>}
         </div>
 
         <div className="p-2 md:p-3 max-h-[62vh] overflow-y-auto text-sm" data-testid="type-tree">
@@ -221,6 +256,11 @@ export default function WorksheetPlanner({
             <p className="p-6 text-center text-gray-400">유형코드표를 불러오는 중...</p>
           ) : !course ? (
             <p className="p-6 text-center text-gray-400">과정이 없어요.</p>
+          ) : onlyWithProblems && sum(course.units.flatMap((u) => u.types.map((t) => t.code))) === 0 ? (
+            <div className="p-6 text-center text-sm text-gray-500 space-y-1" data-testid="empty-course">
+              <p className="font-medium text-gray-700">{course.name}에는 유형이 붙은 문제가 아직 없어요.</p>
+              <p>문제은행에 이 과정 문제를 올리고 유형을 붙이면 여기에 나와요. 숫자가 있는 다른 과정을 골라 보세요.</p>
+            </div>
           ) : (
             <TreeRow
               depth={0}
@@ -383,18 +423,24 @@ export default function WorksheetPlanner({
               ? "왼쪽에서 단원이나 유형을 체크하세요."
               : `고른 유형의 문제 ${available}개 중에서 골라요${selectedCourses.length > 1 ? ` (${selectedCourses.join(", ")})` : ""}.`}
           </p>
-          {err && <p className="text-sm text-red-600">{err}</p>}
+          {selected.size > 0 && available === 0 ? (
+            <p className="text-sm text-red-600" data-testid="no-problem">
+              고른 유형에는 문제은행 문제가 하나도 없어요. 오른쪽에 숫자(문제 수)가 있는 유형을 골라 주세요.
+            </p>
+          ) : (
+            err && <p className="text-sm text-red-600">{err}</p>
+          )}
           {hasRows ? (
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => run("append")} disabled={busy} className="px-3 py-2.5 text-sm font-medium rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">
+              <button onClick={() => run("append")} disabled={busy || (selected.size > 0 && available === 0)} className="px-3 py-2.5 text-sm font-medium rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">
                 담은 문제 뒤에 더하기
               </button>
-              <button onClick={() => run("replace")} disabled={busy} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
+              <button onClick={() => run("replace")} disabled={busy || (selected.size > 0 && available === 0)} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
                 {busy ? "고르는 중..." : "새로 담기 →"}
               </button>
             </div>
           ) : (
-            <button onClick={() => run("replace")} disabled={busy} className="w-full px-4 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
+            <button onClick={() => run("replace")} disabled={busy || (selected.size > 0 && available === 0)} className="w-full px-4 py-2.5 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50">
               {busy ? "고르는 중..." : "다음 단계 →"}
             </button>
           )}

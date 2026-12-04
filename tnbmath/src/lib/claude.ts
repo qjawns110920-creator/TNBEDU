@@ -270,3 +270,18 @@ export const variantAi = {
       "다시 풀어 보기 결과를 읽지 못했어요."
     ),
 };
+
+// 문제은행 문제에 유형코드 붙이기(한 번에 여러 문제). 후보 목록은 캐시해 같은 학년 묶음끼리 싸게 쓴다.
+// 글 만들기·답 검사는 src/lib/math-auto-type.ts
+export async function classifyMathTypes(system: string, user: string): Promise<unknown> {
+  return askJson(
+    "autoType",
+    {
+      model: AI_MODEL,
+      max_tokens: 2000,
+      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: user }],
+    },
+    "유형 분류 결과를 읽지 못했어요."
+  );
+}

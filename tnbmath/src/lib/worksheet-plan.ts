@@ -1,5 +1,5 @@
 // 학습지 만들기 1단계(범위·조건) 요청 정리 — 브라우저·서버 공용 순수 함수
-import { isDifficulty, type Difficulty } from "@/lib/difficulty";
+import { isDifficulty, normalizeDifficulty, type Difficulty } from "@/lib/difficulty";
 
 export const PLAN_MAX = 100; // 한 번에 고를 수 있는 문제 수
 export const PLAN_QUICK_COUNTS = [10, 20, 30, 50] as const;
@@ -36,4 +36,45 @@ export function parsePlanBody(b: unknown): PlanBody | { error: string } {
     excludeClassId: typeof o.excludeClassId === "string" && o.excludeClassId ? o.excludeClassId : null,
     excludeIds: strs(o.excludeIds, 500),
   };
+}
+
+// 조건을 하나씩 적용하며 남는 문제 수(문제가 모자랄 때 "어느 조건에서 줄었는지" 보여 주기)
+export interface FunnelRow {
+  sourceType: string | null;
+  difficulty: string | null;
+  isChoice: boolean;
+  excluded: boolean; // 반이 받은 문제·이미 담은 문제
+}
+export interface FunnelStep {
+  label: string;
+  count: number;
+}
+export function planFunnel(rows: FunnelRow[], plan: Pick<PlanBody, "source" | "format" | "difficulties" | "excludeClassId">): FunnelStep[] {
+  const steps: FunnelStep[] = [{ label: "고른 유형의 문제", count: rows.length }];
+  let left = rows;
+  if (plan.source !== "all") {
+    left = left.filter((r) => (plan.source === "past-only" ? r.sourceType === "기출" : r.sourceType !== "기출"));
+    steps.push({ label: `출처: ${SOURCE_LABEL[plan.source]}`, count: left.length });
+  }
+  if (plan.format !== "all") {
+    left = left.filter((r) => (plan.format === "choice" ? r.isChoice : !r.isChoice));
+    steps.push({ label: `형식: ${FORMAT_LABEL[plan.format]}`, count: left.length });
+  }
+  if (plan.difficulties.length) {
+    const blank = left.filter((r) => !normalizeDifficulty(r.difficulty)).length;
+    left = left.filter((r) => plan.difficulties.includes(normalizeDifficulty(r.difficulty) as Difficulty));
+    steps.push({ label: `난이도: ${plan.difficulties.join("·")}${blank ? `(난이도가 비어 있는 ${blank}문제는 빠짐)` : ""}`, count: left.length });
+  }
+  if (left.some((r) => r.excluded)) {
+    left = left.filter((r) => !r.excluded);
+    steps.push({ label: plan.excludeClassId ? "반이 받은 문제·담은 문제 빼기" : "이미 담은 문제 빼기", count: left.length });
+  }
+  return steps;
+}
+
+// "고른 유형 24 → 난이도: 중하 0"처럼 처음 0이 된(또는 마지막) 단계까지 한 줄로
+export function funnelText(steps: FunnelStep[]): string {
+  const zero = steps.findIndex((s) => s.count === 0);
+  const upto = zero >= 0 ? steps.slice(0, zero + 1) : steps;
+  return upto.map((s) => `${s.label} ${s.count}개`).join(" → ");
 }
