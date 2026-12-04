@@ -1,26 +1,11 @@
 "use client";
 
+// 맨 위 막대: 로고(→ 대시보드) · 큰 메뉴 3개(수업 준비 · 수업 · 관리) · 계정.
+// 휴대폰에서는 큰 메뉴 대신 ☰ 버튼으로 왼쪽 서랍 메뉴를 연다.
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-
-const pageTitles: Record<string, string> = {
-  "/": "대시보드",
-  "/math-bank": "문제은행",
-  "/worksheets": "학습지",
-  "/assignments": "숙제 관리",
-  "/placement": "입학테스트",
-  "/reports": "리포트",
-  "/admin/status": "현황판",
-  "/classes": "반 편성",
-  "/admin/students": "학생 관리",
-  "/videos": "영상 강의",
-  "/math-types": "유형코드표",
-  "/admin/tags": "문항 태그",
-  "/admin/users": "계정 관리",
-  "/admin/ai-usage": "AI 사용량",
-  "/admin/backup": "데이터 백업",
-  "/review": "채점 확인",
-};
+import { activeNav, hideChrome, visibleSections } from "./nav";
 
 interface Me {
   id: string;
@@ -34,22 +19,17 @@ export default function Header() {
   const [me, setMe] = useState<Me | null>(null);
 
   useEffect(() => {
-    if (pathname === "/login" || pathname.startsWith("/p/") || pathname.startsWith("/r/")) return;
+    if (hideChrome(pathname)) return;
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : { user: null }))
       .then((d) => setMe(d.user));
   }, [pathname]);
 
   // 로그인·입학테스트 응시 화면에는 메뉴를 보이지 않는다(응시자가 다른 화면으로 못 가게)
-  if (pathname === "/login" || pathname.startsWith("/p/") || pathname.startsWith("/r/")) return null;
+  if (hideChrome(pathname)) return null;
 
-  const title =
-    pageTitles[pathname] ||
-    (pathname.startsWith("/worksheets/") ? "학습지" : "") ||
-    (pathname.startsWith("/students/") ? "학생 상세" : "") ||
-    (pathname.startsWith("/assignments/") ? "숙제 관리" : "") ||
-    (pathname.startsWith("/placement/") ? "입학테스트" : "") ||
-    "TNBMath";
+  const active = activeNav(pathname);
+  const sections = visibleSections(me?.role ?? null);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -58,38 +38,44 @@ export default function Header() {
   }
 
   return (
-    <header className="bg-white border-b border-gray-200 px-4 md:px-8 py-3 md:py-4 sticky top-0 z-30 md:static print:hidden">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            onClick={() => window.dispatchEvent(new Event("nav:open"))}
-            className="md:hidden -ml-1 p-2 rounded-lg text-gray-700 hover:bg-gray-100 text-xl leading-none"
-            aria-label="메뉴 열기"
-          >
-            ☰
-          </button>
-          <h2 className="text-lg md:text-2xl font-bold text-gray-800 truncate">{title}</h2>
-        </div>
-        <div className="flex items-center gap-2 md:gap-4 shrink-0">
-          <span className="hidden md:inline text-sm text-gray-500">
-            {new Date().toLocaleDateString("ko-KR", {
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-            })}
-          </span>
+    <header className="bg-white border-b border-gray-200 sticky top-0 z-30 print:hidden">
+      <div className="h-14 md:h-16 px-3 md:px-6 flex items-center gap-3 md:gap-8">
+        <button
+          onClick={() => window.dispatchEvent(new Event("nav:open"))}
+          className="md:hidden p-2 rounded-lg text-gray-700 hover:bg-gray-100 text-xl leading-none"
+          aria-label="메뉴 열기"
+        >
+          ☰
+        </button>
+        <Link href="/" className="flex items-center gap-2 shrink-0" title="대시보드(오늘 할 일)">
+          <span className="w-8 h-8 rounded-full bg-[#1B3627] text-white text-[11px] font-bold flex items-center justify-center">T&amp;B</span>
+          <span className="font-bold text-gray-800">TNBMath</span>
+        </Link>
+        <nav className="hidden md:flex items-stretch self-stretch gap-1" aria-label="큰 메뉴">
+          {sections.map((s) => {
+            const on = active?.section.key === s.key;
+            return (
+              <Link
+                key={s.key}
+                href={s.items[0].href}
+                aria-current={on ? "page" : undefined}
+                className={`px-4 flex items-center text-[15px] border-b-2 transition-colors ${
+                  on ? "border-emerald-700 text-emerald-800 font-bold" : "border-transparent text-gray-600 hover:text-gray-900"
+                }`}
+              >
+                {s.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <div className="ml-auto flex items-center gap-2 md:gap-3 shrink-0">
           {me && (
             <>
               <span className="hidden sm:inline text-sm text-gray-700">
                 <span className="font-medium">{me.username}</span>
-                <span className="text-xs text-gray-400 ml-1">
-                  ({me.role === "admin" ? "관리자" : "담당자"})
-                </span>
+                <span className="text-xs text-gray-400 ml-1">({me.role === "admin" ? "관리자" : "담당자"})</span>
               </span>
-              <button
-                onClick={handleLogout}
-                className="text-sm px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-lg text-gray-700"
-              >
+              <button onClick={handleLogout} className="text-sm px-3 py-1.5 border border-gray-200 hover:bg-gray-50 rounded-lg text-gray-700">
                 로그아웃
               </button>
             </>

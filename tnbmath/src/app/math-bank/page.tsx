@@ -507,7 +507,7 @@ export default function MathBankPage() {
         <div className="flex items-center gap-3 flex-wrap">
           <label
             className={`inline-block px-4 py-2.5 text-sm font-medium rounded-lg cursor-pointer ${
-              ingesting ? "bg-purple-200 text-purple-500" : "bg-purple-600 text-white hover:bg-purple-700"
+              ingesting ? "bg-emerald-200 text-emerald-600" : "bg-emerald-700 text-white hover:bg-emerald-800"
             }`}
           >
             {ingesting ? "수집 중..." : "📷 문제 PDF/사진 업로드"}
@@ -598,7 +598,7 @@ export default function MathBankPage() {
               <button
                 onClick={saveDrafts}
                 disabled={savingDrafts || ingesting || !drafts.some((d) => d.checked)}
-                className="px-4 py-2 text-sm font-medium rounded-lg bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50"
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
               >
                 {savingDrafts ? "저장 중..." : ingesting ? "인식이 끝나면 저장" : `고른 ${drafts.filter((d) => d.checked).length}개 저장`}
               </button>

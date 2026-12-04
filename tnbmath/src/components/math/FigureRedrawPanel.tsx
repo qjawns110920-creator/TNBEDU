@@ -84,7 +84,7 @@ export default function FigureRedrawPanel({
             maxLength={300}
             autoFocus
           />
-          <button onClick={submitRedraw} className="px-3 py-1 rounded-lg bg-purple-600 text-white text-xs hover:bg-purple-700">
+          <button onClick={submitRedraw} className="px-3 py-1 rounded-lg bg-violet-700 text-white text-xs hover:bg-violet-800">
             그리기
           </button>
         </div>

@@ -454,8 +454,8 @@ export default function WorksheetsPage() {
           <label
             className={`px-3 py-2 text-sm rounded-lg cursor-pointer ${
               recognizing
-                ? "bg-purple-200 text-purple-500"
-                : "bg-purple-600 text-white hover:bg-purple-700"
+                ? "bg-emerald-200 text-emerald-600"
+                : "bg-emerald-700 text-white hover:bg-emerald-800"
             }`}
           >
             {recognizing ? "정답 인식 중..." : "📄 정답지 업로드(자동 인식)"}
@@ -541,7 +541,7 @@ export default function WorksheetsPage() {
             <button
               onClick={save}
               disabled={saving}
-              className="mt-2 px-5 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg disabled:opacity-50"
+              className="mt-2 px-5 py-2.5 bg-emerald-700 text-white text-sm font-medium rounded-lg disabled:opacity-50"
             >
               {saving ? "저장 중..." : "문제지 저장"}
             </button>

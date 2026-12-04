@@ -555,7 +555,7 @@ function AutoPick({
       <button
         onClick={run}
         disabled={busy}
-        className="px-4 py-2 text-sm font-medium rounded-lg bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50"
+        className="px-4 py-2 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
       >
         {busy ? "고르는 중..." : "자동으로 담기"}
       </button>
@@ -563,12 +563,15 @@ function AutoPick({
   );
 }
 
-// AI 변형 문제 만들기 자리(다음 단계에서 기능을 붙인다)
+// AI 변형 문제 안내: 변형은 문제은행에서 만들고, 여기서는 "비슷한 문제 +1"로 담는다
 function AiVariantSlot() {
   return (
-    <div className="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-500">
-      <span className="font-semibold text-gray-600">AI 변형 문제 만들기</span> · 담은 문제의 숫자나 묻는 방식을 바꾼 새 문제를
-      AI가 만들고 정답을 계산으로 확인해요. 다음 단계에서 추가돼요.
+    <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 text-sm text-gray-600">
+      <span className="font-semibold text-violet-900">AI 변형 문제</span> · 문제은행에서 문제의{" "}
+      <Link href="/math-bank" className="text-violet-700 underline">
+        AI 변형
+      </Link>
+      으로 만들어 저장해 두면, 오른쪽 <b>비슷한 문제 +1</b>이 그 변형부터 담아요.
     </div>
   );
 }

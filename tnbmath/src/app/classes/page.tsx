@@ -316,7 +316,7 @@ export default function ClassesPage() {
           <button
             onClick={createClass}
             disabled={creating}
-            className="px-5 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50"
+            className="px-5 py-2.5 bg-emerald-700 text-white text-sm font-medium rounded-lg hover:bg-emerald-800 disabled:opacity-50"
           >
             {creating ? "생성 중..." : "반 만들기"}
           </button>
