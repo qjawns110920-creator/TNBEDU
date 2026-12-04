@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import MathText from "@/components/MathText";
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
 import { SOURCE_TYPES } from "@/lib/content-policy";
+import { DIFFICULTIES as DIFFS, normalizeDifficulty } from "@/lib/difficulty";
 
 export interface EditableMathProblem {
   id: string;
@@ -20,7 +21,6 @@ export interface EditableMathProblem {
 }
 
 const GRADES = ["초1", "초2", "초3", "초4", "초5", "초6", "중1", "중2", "중3", "고1", "고2", "고3"];
-const DIFFS = ["하", "중", "상", "킬러"];
 
 // 인식이 틀린 수식·글자 고치기: 왼쪽 원본, 오른쪽 편집 + 실시간 미리보기
 export default function MathProblemEditor({
@@ -37,7 +37,7 @@ export default function MathProblemEditor({
   const [latex, setLatex] = useState(problem.problemLatex);
   const [unit, setUnit] = useState(problem.unit ?? "");
   const [grade, setGrade] = useState(problem.grade ?? "");
-  const [difficulty, setDifficulty] = useState(problem.difficulty ?? "");
+  const [difficulty, setDifficulty] = useState(normalizeDifficulty(problem.difficulty) ?? "");
   const [source, setSource] = useState(problem.source ?? "");
   const [sourceType, setSourceType] = useState(problem.sourceType ?? "");
   const [answer, setAnswer] = useState(problem.answer ?? "");

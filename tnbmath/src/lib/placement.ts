@@ -5,6 +5,7 @@
 import { randomInt } from "node:crypto";
 import { isAnswerCorrect } from "@/lib/grading";
 import { gradeFreeAnswer } from "@/lib/math-answer";
+import { difficultyRank, normalizeDifficulty } from "@/lib/difficulty";
 
 export const CODE_TTL_MS = 3 * 60 * 60 * 1000;
 export const PII_RETENTION_DAYS = 183;
@@ -133,7 +134,6 @@ export interface AnalysisGroup {
   numbers: number[]; // 이 묶음의 문항 번호
 }
 
-const DIFF_ORDER = ["하", "중", "상", "킬러"];
 
 function group(rows: AnalysisRow[], keyOf: (r: AnalysisRow) => string | null, fallback: string | null): AnalysisGroup[] {
   const map = new Map<string, AnalysisGroup>();
@@ -156,8 +156,8 @@ export function analyzePlacement(rows: AnalysisRow[]) {
   const times = rows.map((r) => r.timeSpentMs).filter((t): t is number => t != null);
   const byUnit = group(rows, (r) => r.unit, "단원 미지정");
   const byType = group(rows, (r) => r.type, null).sort((a, b) => a.rate - b.rate || b.total - a.total);
-  const byDifficulty = group(rows, (r) => r.difficulty, "난이도 미지정").sort(
-    (a, b) => (DIFF_ORDER.indexOf(a.key) + 1 || 99) - (DIFF_ORDER.indexOf(b.key) + 1 || 99)
+  const byDifficulty = group(rows, (r) => normalizeDifficulty(r.difficulty) ?? r.difficulty, "난이도 미지정").sort(
+    (a, b) => difficultyRank(a.key) - difficultyRank(b.key)
   );
   return {
     score,

@@ -12,6 +12,7 @@ import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/m
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
 import { cropToJpeg, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
+import { DIFFICULTIES, difficultyLabelOf } from "@/lib/difficulty";
 
 interface MathProblem {
   id: string;
@@ -625,7 +626,7 @@ export default function MathBankPage() {
                     {d.page}쪽 #{d.number ?? "?"}
                   </span>
                   {d.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.unit}</span>}
-                  {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{d.difficulty}</span>}
+                  {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(d.difficulty)}</span>}
                   {d.duplicate && (
                     <span
                       className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200"
@@ -697,7 +698,7 @@ export default function MathBankPage() {
         </select>
         <select value={fDiff} onChange={(e) => setFDiff(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs">
           <option value="">난이도 전체</option>
-          {["하", "중", "상", "킬러"].map((d) => <option key={d} value={d}>{d}</option>)}
+          {DIFFICULTIES.map((d) => <option key={d} value={d}>{d}</option>)}
         </select>
         <MathTypePicker value={fType} onChange={setFType} mode="filter" compact />
         <input
@@ -770,7 +771,7 @@ export default function MathBankPage() {
                     )}
                     {p.grade && <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-600">{p.grade}</span>}
                     {p.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-                    {p.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{p.difficulty}</span>}
+                    {p.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
                     {p.typeCode && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700" title={typeLabel(types, p.typeCode)}>
                         <span className="font-mono">{p.typeCode}</span> {typeLabel(types, p.typeCode).split(" · ").pop()}

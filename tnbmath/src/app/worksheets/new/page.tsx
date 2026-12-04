@@ -4,6 +4,7 @@
 // 저장하면 바로 인쇄하거나 반에 숙제로 낼 수 있다.
 import { Suspense, useEffect, useMemo, useState } from "react";
 import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
+import WorksheetPlanner from "@/components/worksheets/WorksheetPlanner";
 import Link from "next/link";
 import { WORKSHEET_CATEGORIES } from "@/lib/worksheet-summary";
 import { useSearchParams } from "next/navigation";
@@ -22,7 +23,8 @@ import MathText from "@/components/MathText";
 import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
-import { DIFFICULTIES, distributePoints, type Difficulty } from "@/lib/worksheet-compose";
+import { DIFFICULTIES, distributePoints } from "@/lib/worksheet-compose";
+import { difficultyLabelOf } from "@/lib/difficulty";
 
 interface Problem {
   id: string;
@@ -91,6 +93,8 @@ function Composer() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ id: string; title: string } | null>(null);
+  // 1단계(범위·조건 고르기) → 2단계(다듬기). 담은 문제가 있으면 2단계부터
+  const [step, setStep] = useState<"plan" | "edit" | null>(null);
 
   // 처음 열 때: 문제은행에서 고른 문제를 이어 오거나, 만들다 만 학습지를 되살린다
   useEffect(() => {
@@ -103,6 +107,7 @@ function Composer() {
           if (!cancelled) {
             setRows((d.problems as Problem[]).map(rowOf));
             setMsg(`문제은행에서 고른 ${d.problems.length}문제를 가져왔어요.`);
+            if (d.problems.length) setStep("edit");
           }
         }
       } else {
@@ -113,9 +118,13 @@ function Composer() {
           setCategory(draft.category ?? "");
           setRows(draft.rows);
           setMsg(`만들던 학습지(${draft.rows.length}문제)를 이어서 보여 드려요.`);
+          setStep("edit");
         }
       }
-      if (!cancelled) setRestored(true);
+      if (!cancelled) {
+        setRestored(true);
+        setStep((s) => s ?? "plan");
+      }
     })();
     return () => {
       cancelled = true;
@@ -199,6 +208,7 @@ function Composer() {
     setTitle("수학 학습지");
     setMsg("");
     writeLocal(DRAFT_KEY, null);
+    setStep("plan");
   }
 
   return (
@@ -213,12 +223,56 @@ function Composer() {
         </button>
       </div>
 
+      {/* 단계 표시 */}
+      <ol className="flex items-center gap-2 text-sm" aria-label="만들기 단계">
+        {[
+          ["plan", "1. 범위와 조건 고르기"],
+          ["edit", "2. 다듬고 저장하기"],
+        ].map(([k, label], i) => (
+          <li key={k} className="flex items-center gap-2">
+            {i > 0 && <span className="text-gray-300">→</span>}
+            <button
+              onClick={() => setStep(k as "plan" | "edit")}
+              aria-current={step === k ? "step" : undefined}
+              className={`px-3 py-1.5 rounded-full ${step === k ? "bg-emerald-700 text-white font-semibold" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+            >
+              {label}
+            </button>
+          </li>
+        ))}
+      </ol>
+
       {msg && <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">{msg}</p>}
 
+      {step === null ? (
+        <div className="p-8 text-center text-gray-400">불러오는 중...</div>
+      ) : step === "plan" ? (
+        <WorksheetPlanner
+          sheetIds={[...inSheet]}
+          hasRows={rows.length > 0}
+          onSkip={() => setStep("edit")}
+          onPicked={(list, note, mode, pickedGrade) => {
+            const fresh = (list as unknown as Problem[]).map(rowOf);
+            if (mode === "replace") setRows(fresh);
+            else setRows((rs) => [...rs, ...fresh.filter((f) => !rs.some((r) => r.problem.id === f.problem.id))]);
+            setSaved(null);
+            if (pickedGrade && !grade && GRADES.includes(pickedGrade)) setGrade(pickedGrade);
+            setMsg(note);
+            setStep("edit");
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      ) : (
       <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] items-start">
         {/* 왼쪽: 문제 찾기 */}
         <div className="space-y-4 min-w-0">
-          <AutoPick excludeIds={[...inSheet]} defaultGrade={grade} onPicked={(list, note) => setMsg(`${add(list)}문제를 담았어요. ${note}`)} />
+          <button
+            onClick={() => setStep("plan")}
+            className="w-full text-left bg-white rounded-xl shadow-sm border border-gray-100 p-4 hover:border-emerald-300"
+          >
+            <span className="font-semibold text-gray-800">← 범위와 조건으로 다시 고르기</span>
+            <span className="block text-xs text-gray-500 mt-1">단원·유형을 체크하고 문제 수·난이도를 정해 새로 담거나 뒤에 더해요.</span>
+          </button>
           <AiVariantSlot />
           <BankBrowser inSheet={inSheet} onAdd={(p) => add([p])} />
         </div>
@@ -285,7 +339,7 @@ function Composer() {
 
           {rows.length === 0 ? (
             <p className="text-sm text-gray-400 py-10 text-center">
-              왼쪽에서 문제를 누르거나 &quot;자동으로 담기&quot;를 눌러 문제를 담으세요.
+              왼쪽 &quot;직접 고르기&quot;에서 문제를 누르거나, 1단계 &quot;범위와 조건 고르기&quot;로 한 번에 담으세요.
             </p>
           ) : (
             <SheetList rows={rows} setRows={setRows} onUpdate={update} onRemove={removeAt} onSimilar={similar} />
@@ -326,6 +380,7 @@ function Composer() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -407,7 +462,7 @@ function SheetRow({
           <div className="flex flex-wrap gap-1 text-[11px]">
             {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
             {p.unit && <span className="px-1.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-            {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{p.difficulty}</span>}
+            {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
             {hiddenFromStudents(p.sourceType) && <span className="px-1.5 rounded bg-gray-800 text-white">학생 앱 비공개</span>}
           </div>
           <div className="text-xs text-gray-700 line-clamp-3">
@@ -458,124 +513,6 @@ function SheetRow({
         </div>
       </div>
     </li>
-  );
-}
-
-// 자동 만들기: 조건만 정하면 문제를 골라 담는다
-function AutoPick({
-  excludeIds,
-  defaultGrade,
-  onPicked,
-}: {
-  excludeIds: string[];
-  defaultGrade: string;
-  onPicked: (list: Problem[], note: string) => void;
-}) {
-  const [type, setType] = useState("");
-  const [sourceType, setSourceType] = useState("");
-  const [count, setCount] = useState(10);
-  const [useRatio, setUseRatio] = useState(false);
-  const [ratio, setRatio] = useState<Record<Difficulty, number>>({ 하: 3, 중: 5, 상: 2, 킬러: 0 });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-
-  async function run() {
-    setErr("");
-    setBusy(true);
-    try {
-      const res = await fetch("/api/math-problems/auto-pick", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: type || undefined,
-          grade: defaultGrade || undefined,
-          sourceType: sourceType || undefined,
-          count: useRatio ? 0 : count,
-          ratio: useRatio ? ratio : undefined,
-          excludeIds,
-        }),
-      });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || "자동으로 담지 못했어요.");
-      const short = Object.entries(d.shortage ?? {})
-        .map(([k, n]) => (k === "전체" ? `${n}문제` : `${k} ${n}문제`))
-        .join(", ");
-      if (d.problems.length === 0) {
-        setErr("조건에 맞는 문제가 없어요. 조건을 넓혀 보세요.");
-        return;
-      }
-      onPicked(d.problems, short ? `조건에 맞는 문제가 모자라 ${short}가 비어요.` : "");
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "오류");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 space-y-3">
-      <h3 className="font-semibold text-gray-800">자동 만들기</h3>
-      <div className="flex flex-wrap gap-2 items-center">
-        <MathTypePicker value={type} onChange={setType} mode="filter" compact />
-        <select
-          aria-label="출처 종류"
-          value={sourceType}
-          onChange={(e) => setSourceType(e.target.value)}
-          className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs"
-        >
-          <option value="">출처 종류 전체</option>
-          {SOURCE_TYPES.map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </div>
-      <div className="flex flex-wrap gap-3 items-center text-sm">
-        <label className="flex items-center gap-1.5">
-          <input type="radio" checked={!useRatio} onChange={() => setUseRatio(false)} />
-          문항 수
-          <input
-            type="number"
-            min={1}
-            max={100}
-            value={count}
-            disabled={useRatio}
-            onChange={(e) => setCount(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}
-            aria-label="문항 수"
-            className="w-16 border border-gray-300 rounded px-2 py-1 text-sm disabled:opacity-40"
-          />
-        </label>
-        <label className="flex items-center gap-1.5">
-          <input type="radio" checked={useRatio} onChange={() => setUseRatio(true)} />
-          난이도별
-        </label>
-        {useRatio &&
-          DIFFICULTIES.map((d) => (
-            <label key={d} className="flex items-center gap-1 text-xs">
-              {d}
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={ratio[d]}
-                onChange={(e) => setRatio((r) => ({ ...r, [d]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) }))}
-                aria-label={`난이도 ${d} 문항 수`}
-                className="w-12 border border-gray-300 rounded px-1.5 py-1"
-              />
-            </label>
-          ))}
-      </div>
-      <p className="text-xs text-gray-500">
-        {defaultGrade ? `${defaultGrade} 문제 중에서 ` : ""}이미 담은 문제·같은 문제는 빼고 골라요. 난이도별은 쉬운 문제부터 차례로 담겨요.
-      </p>
-      {err && <p className="text-sm text-red-600">{err}</p>}
-      <button
-        onClick={run}
-        disabled={busy}
-        className="px-4 py-2 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
-      >
-        {busy ? "고르는 중..." : "자동으로 담기"}
-      </button>
-    </div>
   );
 }
 
@@ -681,7 +618,7 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
                   <div className="flex flex-wrap gap-1 text-[11px] items-center">
                     {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
                     {p.unit && <span className="px-1.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-                    {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{p.difficulty}</span>}
+                    {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
                     <span className={`ml-auto font-medium ${added ? "text-gray-400" : "text-emerald-700"}`}>{added ? "담음" : "+ 담기"}</span>
                   </div>
                   <div className="text-xs text-gray-700 line-clamp-3">

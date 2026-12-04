@@ -6,7 +6,7 @@ import { SOURCE_TYPES } from "@/lib/content-policy";
 import { DIFFICULTIES, pickProblems, type Difficulty } from "@/lib/worksheet-compose";
 
 // 학습지 자동 만들기: 조건에 맞는 문제를 골라 돌려준다(저장하지 않음. 구성 화면에 담긴다)
-// body: { type?: 유형·단원·과정 코드, unit?, grade?, sourceType?, count?, ratio?: {하,중,상,킬러}, excludeIds?: string[] }
+// body: { type?: 유형·단원·과정 코드, unit?, grade?, sourceType?, count?, ratio?: {하,중하,중,상,최상}, excludeIds?: string[] }
 const MAX_PICK = 100;
 
 export async function POST(request: NextRequest) {
