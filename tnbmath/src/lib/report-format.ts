@@ -1,6 +1,7 @@
 // 학부모 리포트(주간·월간)의 형식·계산(브라우저에서도 쓰는 부분 — DB 없음)
 // - 기간은 한국 시간 기준. 주간은 월요일 0시 ~ 다음 월요일 0시(2026-12-04 원장님 결정: 월~일).
 // - 정답률은 문항 수 기준(맞힌 문항 / 푼 문항).
+import { difficultyRank, normalizeDifficulty } from "@/lib/difficulty";
 
 const KST = 9 * 3600_000;
 const DAY = 24 * 3600_000;
@@ -128,7 +129,6 @@ export interface RateGroup {
   rate: number; // 0~100
 }
 
-const DIFF_ORDER = ["하", "중", "상", "킬러"];
 
 // 묶음별 정답률. key가 없으면 fallback 묶음(fallback도 없으면 뺀다)
 export function rateGroups(rows: { key: string | null; ok: boolean }[], fallback: string | null = null): RateGroup[] {
@@ -151,13 +151,13 @@ export interface AnswerFacts {
   difficulty: string | null;
 }
 
-// 한 기간 답들의 수학 분석: 단원(낮은 순)·유형(낮은 순)·난이도(하→킬러), 보완·강점 단원, 자주 틀린 유형 3개
+// 한 기간 답들의 수학 분석: 단원(낮은 순)·유형(낮은 순)·난이도(하→최상, 예전 "킬러"는 최상), 보완·강점 단원, 자주 틀린 유형 3개
 export function analyzeAnswers(answers: AnswerFacts[]) {
   const byRate = (a: RateGroup, b: RateGroup) => a.rate - b.rate || b.total - a.total;
   const units = rateGroups(answers.map((a) => ({ key: a.unit, ok: a.isCorrect })), "단원 미지정").sort(byRate);
   const types = rateGroups(answers.map((a) => ({ key: a.type, ok: a.isCorrect }))).sort(byRate);
-  const difficulties = rateGroups(answers.map((a) => ({ key: a.difficulty, ok: a.isCorrect }))).sort(
-    (a, b) => (DIFF_ORDER.indexOf(a.name) + 1 || 99) - (DIFF_ORDER.indexOf(b.name) + 1 || 99)
+  const difficulties = rateGroups(answers.map((a) => ({ key: normalizeDifficulty(a.difficulty) ?? a.difficulty, ok: a.isCorrect }))).sort(
+    (a, b) => difficultyRank(a.name) - difficultyRank(b.name)
   );
   // 2문항 이상 푼 단원만 판단(1문항으로 약하다·강하다 하지 않는다)
   const judged = units.filter((u) => u.total >= 2 && u.name !== "단원 미지정");

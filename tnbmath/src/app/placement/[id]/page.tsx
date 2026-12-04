@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { difficultyLabelOf } from "@/lib/difficulty";
 
 interface Item {
   id: string;
@@ -506,7 +507,7 @@ export default function PlacementDetailPage() {
                 <tr key={it.id}>
                   <td className="p-2">{it.number}</td>
                   <td className="p-2 text-xs text-gray-600">{[it.unit, it.type].filter(Boolean).join(" · ") || "-"}</td>
-                  <td className="p-2 text-center">{it.difficulty ?? "-"}</td>
+                  <td className="p-2 text-center">{difficultyLabelOf(it.difficulty) || "-"}</td>
                   <td className="p-2 text-center">{it.selected || <span className="text-gray-300">비움</span>}</td>
                   <td className="p-2 text-center">{it.answer}</td>
                   <td className={`p-2 text-center font-bold ${it.needsReview ? "text-amber-600" : it.isCorrect ? "text-emerald-600" : "text-red-500"}`}>

@@ -23,6 +23,7 @@ import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
 import { DIFFICULTIES, distributePoints, type Difficulty } from "@/lib/worksheet-compose";
+import { difficultyLabelOf } from "@/lib/difficulty";
 
 interface Problem {
   id: string;
@@ -407,7 +408,7 @@ function SheetRow({
           <div className="flex flex-wrap gap-1 text-[11px]">
             {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
             {p.unit && <span className="px-1.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-            {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{p.difficulty}</span>}
+            {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
             {hiddenFromStudents(p.sourceType) && <span className="px-1.5 rounded bg-gray-800 text-white">학생 앱 비공개</span>}
           </div>
           <div className="text-xs text-gray-700 line-clamp-3">
@@ -475,7 +476,7 @@ function AutoPick({
   const [sourceType, setSourceType] = useState("");
   const [count, setCount] = useState(10);
   const [useRatio, setUseRatio] = useState(false);
-  const [ratio, setRatio] = useState<Record<Difficulty, number>>({ 하: 3, 중: 5, 상: 2, 킬러: 0 });
+  const [ratio, setRatio] = useState<Record<Difficulty, number>>({ 하: 2, 중하: 2, 중: 4, 상: 2, 최상: 0 });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -681,7 +682,7 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
                   <div className="flex flex-wrap gap-1 text-[11px] items-center">
                     {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}
                     {p.unit && <span className="px-1.5 rounded bg-slate-100 text-slate-600">{p.unit}</span>}
-                    {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{p.difficulty}</span>}
+                    {p.difficulty && <span className="px-1.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(p.difficulty)}</span>}
                     <span className={`ml-auto font-medium ${added ? "text-gray-400" : "text-emerald-700"}`}>{added ? "담음" : "+ 담기"}</span>
                   </div>
                   <div className="text-xs text-gray-700 line-clamp-3">

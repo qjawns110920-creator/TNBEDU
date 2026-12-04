@@ -5,6 +5,7 @@ import { findMathType } from "@/lib/math-types";
 import { SOURCE_TYPES } from "@/lib/content-policy";
 import { duplicateKey } from "@/lib/math-duplicate";
 import { deleteMathProblems } from "@/lib/math-problem-delete";
+import { normalizeDifficulty } from "@/lib/difficulty";
 
 // 수학 문제 수정 (LaTeX·정답·출처·메타)
 export async function PATCH(
@@ -27,6 +28,12 @@ export async function PATCH(
       if (!cur?.figureRedrawImageId) return NextResponse.json({ error: "새로 그린 그림이 없어요" }, { status: 400 });
     }
     data.useFigureRedraw = body.useFigureRedraw;
+  }
+  // 난이도는 5단계만(예전 "킬러"는 "최상"으로 저장)
+  if (typeof data.difficulty === "string") {
+    const d = normalizeDifficulty(data.difficulty);
+    if (!d) return NextResponse.json({ error: "난이도는 하·중하·중·상·최상 중 하나예요" }, { status: 400 });
+    data.difficulty = d;
   }
   // 출처 종류는 정해진 값만(학생 앱 공개 여부가 이 값으로 정해진다)
   if (typeof data.sourceType === "string" && !(SOURCE_TYPES as readonly string[]).includes(data.sourceType)) {

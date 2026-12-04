@@ -1,7 +1,7 @@
 // 학습지 구성 규칙(순수 함수: 서버·화면 공용, 테스트 대상)
 
-export const DIFFICULTIES = ["하", "중", "상", "킬러"] as const;
-export type Difficulty = (typeof DIFFICULTIES)[number];
+import { DIFFICULTIES, normalizeDifficulty, type Difficulty } from "@/lib/difficulty";
+export { DIFFICULTIES, type Difficulty };
 
 export interface PickCandidate {
   id: string;
@@ -62,7 +62,7 @@ export function pickProblems(candidates: PickCandidate[], opts: PickOptions, ran
     for (const d of DIFFICULTIES) {
       const want = Math.max(0, Math.floor(ratio[d] ?? 0));
       if (want === 0) continue;
-      const got = take(pool.filter((c) => c.difficulty === d), want);
+      const got = take(pool.filter((c) => normalizeDifficulty(c.difficulty) === d), want);
       if (got < want) shortage[d] = want - got;
     }
   } else {
@@ -93,13 +93,13 @@ export function similarScore(t: SimilarTarget, c: SimilarTarget): number {
   if (c.id === t.id) return 0;
   if (t.dupKey && c.dupKey === t.dupKey) return 0; // 같은 문제는 "비슷한 문제"가 아니다
   // 이 문제의 AI 변형(또는 원본·형제 변형)이 가장 비슷하다
-  if (sameFamily(t, c)) return 100 + (t.difficulty && c.difficulty === t.difficulty ? 2 : 0);
+  if (sameFamily(t, c)) return 100 + (t.difficulty && normalizeDifficulty(c.difficulty) === normalizeDifficulty(t.difficulty) ? 2 : 0);
   let s = 0;
   if (t.typeCode && c.typeCode === t.typeCode) s += 8;
   else if (t.typeCode && c.typeCode && c.typeCode.split("-").slice(0, 3).join("-") === t.typeCode.split("-").slice(0, 3).join("-")) s += 4; // 같은 소단원
   if (t.unit && c.unit === t.unit) s += 3;
   if (s === 0) return 0; // 유형·단원이 하나도 안 맞으면 비슷하지 않다
-  if (t.difficulty && c.difficulty === t.difficulty) s += 2;
+  if (t.difficulty && normalizeDifficulty(c.difficulty) === normalizeDifficulty(t.difficulty)) s += 2;
   if (t.grade && c.grade === t.grade) s += 1;
   return s;
 }

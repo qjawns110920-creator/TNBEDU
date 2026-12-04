@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import TodayPanel from "@/components/TodayPanel";
+import { difficultyLabelOf } from "@/lib/difficulty";
 
 export const dynamic = "force-dynamic";
 
@@ -209,7 +210,7 @@ export default async function Dashboard() {
                 <div className="flex items-center gap-3 min-w-0">
                   {p.difficulty && (
                     <span className="px-2 py-1 text-xs rounded font-medium bg-gray-100 text-gray-600 shrink-0">
-                      {p.difficulty}
+                      {difficultyLabelOf(p.difficulty)}
                     </span>
                   )}
                   <span className="text-sm font-medium text-gray-700 truncate">

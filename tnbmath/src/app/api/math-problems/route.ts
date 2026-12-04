@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
 import { typeCodeFilter } from "@/lib/math-types";
+import { difficultyWhere, normalizeDifficulty } from "@/lib/difficulty";
 
 // 수학 문제 은행 목록 (필터: grade, unit, source, sourceType=기출·교재·자작, difficulty, type=유형·단원·과정 코드, q=검색, fav=1 내 ★만)
 export async function GET(request: NextRequest) {
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
   const where: {
     grade?: string;
     unit?: string;
-    difficulty?: string;
+    difficulty?: string | { in: string[] };
     source?: { contains: string };
     sourceType?: string;
     problemLatex?: { contains: string };
@@ -30,7 +31,8 @@ export async function GET(request: NextRequest) {
   if (sp.get("fav") === "1") where.favorites = { some: { userId: staff.sub } };
   if (sp.get("grade")) where.grade = sp.get("grade")!;
   if (sp.get("unit")) where.unit = sp.get("unit")!;
-  if (sp.get("difficulty")) where.difficulty = sp.get("difficulty")!;
+  const diff = normalizeDifficulty(sp.get("difficulty"));
+  if (diff) where.difficulty = difficultyWhere(diff);
   if (sp.get("source")) where.source = { contains: sp.get("source")! };
   if (sp.get("sourceType")) where.sourceType = sp.get("sourceType")!;
   const type = sp.get("type");

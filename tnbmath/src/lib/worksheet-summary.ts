@@ -1,6 +1,8 @@
 // 학습지 목록의 분류·요약 줄·학년 묶음(브라우저에서도 쓰는 순수 함수 — DB 없음)
 // 요약 줄 예: "15문제 | 중 | 닮은 도형 ~ 삼각형의 무게중심"
 
+import { DIFFICULTIES, difficultyRank } from "@/lib/difficulty";
+
 // 분류(2026-12-04 원장님 결정: 정해진 목록에서 고르기)
 export const WORKSHEET_CATEGORIES = ["내신대비", "연습문제", "모의고사", "수능", "테스트", "숙제"] as const;
 export type WorksheetCategory = (typeof WORKSHEET_CATEGORIES)[number];
@@ -18,7 +20,6 @@ export function schoolLevelOf(grade: string | null | undefined): SchoolLevel | n
   return c === "초" || c === "중" || c === "고" ? c : null;
 }
 
-const DIFF_ORDER = ["하", "중", "상", "킬러"];
 
 export interface SummaryProblem {
   difficulty: string | null;
@@ -28,11 +29,11 @@ export interface SummaryProblem {
 
 // 난이도: 모두 같으면 그 하나, 섞여 있으면 "하~상"
 export function difficultyLabel(problems: SummaryProblem[]): string | null {
-  const idx = problems.map((p) => DIFF_ORDER.indexOf(p.difficulty ?? "")).filter((i) => i >= 0);
+  const idx = problems.map((p) => difficultyRank(p.difficulty)).filter((i) => i < 99);
   if (idx.length === 0) return null;
   const lo = Math.min(...idx);
   const hi = Math.max(...idx);
-  return lo === hi ? DIFF_ORDER[lo] : `${DIFF_ORDER[lo]}~${DIFF_ORDER[hi]}`;
+  return lo === hi ? DIFFICULTIES[lo] : `${DIFFICULTIES[lo]}~${DIFFICULTIES[hi]}`;
 }
 
 // 단원 범위: 유형코드 순서로 첫 단원 ~ 마지막 단원(유형코드가 없으면 담은 순서대로)

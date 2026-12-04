@@ -121,8 +121,8 @@ describe("수학 분석", () => {
     expect(a.weak.map((u) => u.name)).toEqual(["중2-1 일차함수"]);
     expect(a.strong.map((u) => u.name)).toEqual(["중2-1 연립방정식"]);
   });
-  it("난이도 하→킬러 순, 자주 틀린 유형은 틀린 수 많은 순 3개까지", () => {
-    expect(a.difficulties.map((d) => d.name)).toEqual(["하", "중", "상", "킬러"]);
+  it("난이도 하→최상 순(예전 킬러는 최상), 자주 틀린 유형은 틀린 수 많은 순 3개까지", () => {
+    expect(a.difficulties.map((d) => d.name)).toEqual(["하", "중", "상", "최상"]);
     expect(a.frequentWrong).toEqual([
       { name: "그래프 해석", wrong: 2, total: 2 },
       { name: "활용", wrong: 1, total: 1 },
