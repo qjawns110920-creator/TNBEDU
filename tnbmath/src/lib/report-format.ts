@@ -229,3 +229,22 @@ export function reportsToCsv(reports: StudentReport[]): string {
   ]);
   return "﻿" + [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
+
+// ─── 선생님 화면: 주의가 필요한 학생 ───
+// 숙제를 안 냈거나, 정답률이 직전 기간보다 15%p 이상 떨어졌거나, 정답률이 50% 미만이면 표시한다.
+export const ATTENTION_DROP = 15;
+export const ATTENTION_LOW = 50;
+export function attentionFlags(r: Pick<StudentReport, "assignments" | "accuracy">, prevWord = "직전"): string[] {
+  const flags: string[] = [];
+  const missing = r.assignments.assigned - r.assignments.submitted;
+  if (missing > 0) flags.push(`미제출 ${missing}개`);
+  const { rate, prevRate } = r.accuracy;
+  if (rate != null && prevRate != null && prevRate - rate >= ATTENTION_DROP) flags.push(`정답률 ${prevWord}보다 ${prevRate - rate}%p 떨어짐`);
+  else if (rate != null && rate < ATTENTION_LOW) flags.push(`정답률 ${rate}%`);
+  return flags;
+}
+
+// 주의 표시가 많은 학생부터, 같으면 이름 순
+export function sortByAttention<T extends { report: StudentReport; flags: string[] }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => b.flags.length - a.flags.length || a.report.student.name.localeCompare(b.report.student.name, "ko"));
+}

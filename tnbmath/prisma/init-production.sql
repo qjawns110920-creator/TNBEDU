@@ -345,6 +345,22 @@ CREATE TABLE IF NOT EXISTS "TeacherComment" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "ReportShare" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "token" TEXT NOT NULL,
+    "studentId" TEXT NOT NULL,
+    "periodKind" TEXT NOT NULL,
+    "periodKey" TEXT NOT NULL,
+    "createdById" TEXT NOT NULL,
+    "expiresAt" DATETIME NOT NULL,
+    "revokedAt" DATETIME,
+    "viewCount" INTEGER NOT NULL DEFAULT 0,
+    "lastViewedAt" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ReportShare_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "StudentProfile" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "MathImage" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "mime" TEXT NOT NULL,
@@ -501,6 +517,15 @@ CREATE INDEX IF NOT EXISTS "WrongNote_studentId_idx" ON "WrongNote"("studentId")
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "TeacherComment_studentId_idx" ON "TeacherComment"("studentId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "ReportShare_token_key" ON "ReportShare"("token");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "ReportShare_studentId_periodKind_periodKey_idx" ON "ReportShare"("studentId", "periodKind", "periodKey");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "ReportShare_expiresAt_idx" ON "ReportShare"("expiresAt");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "AiUsage_createdAt_idx" ON "AiUsage"("createdAt");
