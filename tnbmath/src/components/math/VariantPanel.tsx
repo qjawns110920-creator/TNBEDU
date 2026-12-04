@@ -29,7 +29,19 @@ const CHECK_STYLE = {
   unverifiable: "bg-amber-100 text-amber-800",
 } as const;
 
-export default function VariantPanel({ problemId, originalLatex, onSaved }: { problemId: string; originalLatex: string; onSaved?: () => void }) {
+// onSaved: 저장한 변형 문제(문제은행에 새로 들어간 문제)를 넘겨준다
+export default function VariantPanel({
+  problemId,
+  originalLatex,
+  onSaved,
+  saveLabel = "문제은행에 저장",
+}: {
+  problemId: string;
+  originalLatex: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onSaved?: (problem: any) => void;
+  saveLabel?: string;
+}) {
   const [saved, setSaved] = useState<Saved[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [busy, setBusy] = useState(false);
@@ -81,7 +93,7 @@ export default function VariantPanel({ problemId, originalLatex, onSaved }: { pr
       if (!r.ok) throw new Error(d.error || "저장하지 못했어요.");
       setCards((cs) => cs.filter((x) => x.key !== c.key));
       await loadSaved();
-      onSaved?.();
+      onSaved?.(d.problem);
     } catch (e) {
       patch(c.key, { saving: false, error: e instanceof Error ? e.message : "저장하지 못했어요." });
     }
@@ -206,7 +218,7 @@ export default function VariantPanel({ problemId, originalLatex, onSaved }: { pr
                 disabled={c.saving || (!autoOk && !c.confirmed)}
                 className="px-3 py-1.5 text-xs rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-40"
               >
-                {c.saving ? "저장 중…" : edited ? "고친 대로 저장" : "문제은행에 저장"}
+                {c.saving ? "저장 중…" : edited ? `고친 대로 ${saveLabel}` : saveLabel}
               </button>
               <button
                 onClick={() => setCards((cs) => cs.filter((x) => x.key !== c.key))}
