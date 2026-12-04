@@ -9,6 +9,7 @@ import {
   parseSolved,
   parseVariants,
   sameAnswer,
+  variantRecord,
   type RawVariant,
 } from "@/lib/math-variant";
 
@@ -157,5 +158,31 @@ describe("전체 흐름(가짜 AI)", () => {
     const ai = { generate: async () => ({ variants: [] }), solve: async () => ({}) };
     await expect(makeVariantDrafts({ problemLatex: "[그림]" }, ai)).rejects.toThrow("그림");
     await expect(makeVariantDrafts(FREE, ai)).rejects.toThrow("만들지 못했어요");
+  });
+});
+
+describe("저장 규칙", () => {
+  const original = { id: "p1", source: "쎈 수1 123번", sourceType: "교재", grade: "고1", unit: "이차방정식", difficulty: "중", typeCode: "T1" };
+  const base = { kind: "number", check: "verified", edited: false, confirmed: false, problemLatex: "$x^2-7x+12=0$의 두 근의 합은?", answer: "7", solution: "" };
+  it("검증된 그대로면 바로 저장, 원본 정보와 출처 종류를 물려받는다", () => {
+    const r = variantRecord(original, base);
+    if ("error" in r) throw new Error(r.error);
+    expect(r.data).toMatchObject({ variantOfId: "p1", variantKind: "number", variantCheck: "verified", sourceType: "교재", typeCode: "T1", unit: "이차방정식" });
+    expect(r.data.source).toBe("쎈 수1 123번 · AI 숫자 변형");
+    expect(r.data.solution).toBeNull();
+  });
+  it("검증 안 됐거나 선생님이 고쳤으면 '확인했어요'가 있어야 한다", () => {
+    expect("error" in variantRecord(original, { ...base, check: "mismatch" })).toBe(true);
+    expect("error" in variantRecord(original, { ...base, edited: true })).toBe(true);
+    const r = variantRecord(original, { ...base, check: "unverifiable", confirmed: true });
+    expect("data" in r ? r.data?.variantCheck : null).toBe("teacher");
+  });
+  it("객관식 정답은 원문자로, 빈 정답·그림 문제는 거절", () => {
+    const p = "값은?\n① 1 ② 2 ③ 3 ④ 4 ⑤ 5";
+    const r = variantRecord(original, { ...base, problemLatex: p, answer: "2번" });
+    expect("data" in r ? r.data?.answer : null).toBe("②");
+    expect("error" in variantRecord(original, { ...base, problemLatex: p, answer: "7" })).toBe(true);
+    expect("error" in variantRecord(original, { ...base, answer: " " })).toBe(true);
+    expect("error" in variantRecord(original, { ...base, problemLatex: "[그림] 넓이는?" })).toBe(true);
   });
 });

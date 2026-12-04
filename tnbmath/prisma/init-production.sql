@@ -170,6 +170,9 @@ CREATE TABLE IF NOT EXISTS "MathProblem" (
     "useFigureRedraw" BOOLEAN NOT NULL DEFAULT false,
     "typeCode" TEXT,
     "dupKey" TEXT,
+    "variantOfId" TEXT,
+    "variantKind" TEXT,
+    "variantCheck" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 );

@@ -249,3 +249,65 @@ export async function makeVariantDrafts(src: VariantSource, ai: VariantAi): Prom
     return judgeVariant(v, k >= 0 ? (solved[k] ?? null) : null);
   });
 }
+
+// ───────── 저장 ─────────
+// 저장할 때의 확인 표시: AI 검증을 그대로 통과(verified) / 선생님이 확인·수정(teacher)
+export type SavedVariantCheck = "verified" | "teacher";
+export const SAVED_CHECK_LABEL: Record<SavedVariantCheck, string> = { verified: "정답 검증됨", teacher: "선생님 확인" };
+
+export interface VariantSaveInput {
+  kind: unknown;
+  check: unknown; // 화면에서 받은 판정
+  edited: unknown; // 선생님이 고쳤는지
+  confirmed: unknown; // 검증되지 않은 것을 선생님이 확인했다고 눌렀는지
+  problemLatex: unknown;
+  answer: unknown;
+  solution: unknown;
+}
+
+export interface VariantOriginal {
+  id: string;
+  source: string | null;
+  sourceType: string | null;
+  grade: string | null;
+  unit: string | null;
+  difficulty: string | null;
+  typeCode: string | null;
+}
+
+// 화면이 보낸 저장 요청을 확인해 문제은행에 넣을 값으로 바꾼다. 문제가 있으면 오류 문구.
+export function variantRecord(original: VariantOriginal, input: VariantSaveInput) {
+  const t = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const problemLatex = t(input.problemLatex);
+  let answer = t(input.answer);
+  if (!problemLatex) return { error: "문제 본문이 비어 있어요." } as const;
+  if (!answer) return { error: "정답을 적어 주세요." } as const;
+  const can = canMakeVariant({ problemLatex });
+  if (!can.ok) return { error: can.reason } as const;
+  if (detectChoicesCount(problemLatex) === 5) {
+    answer = normalizeAnswer(answer, 5);
+    if (!/^[①②③④⑤]$/.test(answer)) return { error: "객관식 정답은 ①~⑤ 중 하나로 적어 주세요." } as const;
+  }
+  const kind: VariantKind = input.kind === "structure" ? "structure" : "number";
+  const passed = input.check === "verified" && input.edited !== true;
+  if (!passed && input.confirmed !== true) {
+    return { error: "자동 검증을 통과하지 못한 문제예요. 직접 풀어 보고 '확인했어요'를 눌러 주세요." } as const;
+  }
+  return {
+    data: {
+      source: `${original.source ?? "문제은행"} · AI ${VARIANT_KIND_LABEL[kind]}`,
+      sourceType: original.sourceType, // 교재 문제의 변형은 교재와 똑같이 학생 앱에 본문을 보이지 않는다
+      grade: original.grade,
+      unit: original.unit,
+      difficulty: original.difficulty,
+      typeCode: original.typeCode,
+      problemLatex,
+      answer,
+      solution: t(input.solution) || null,
+      dupKey: duplicateKey(problemLatex),
+      variantOfId: original.id,
+      variantKind: kind,
+      variantCheck: (passed ? "verified" : "teacher") as SavedVariantCheck,
+    },
+  } as const;
+}

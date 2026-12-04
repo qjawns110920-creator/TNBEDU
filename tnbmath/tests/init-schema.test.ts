@@ -49,10 +49,13 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
     expect(planAddColumns({ MathProblem: ["id", "figureImageId"] })).toEqual([
       'ALTER TABLE "MathProblem" ADD COLUMN "figureRedrawImageId" TEXT',
       'ALTER TABLE "MathProblem" ADD COLUMN "useFigureRedraw" BOOLEAN NOT NULL DEFAULT false',
+      'ALTER TABLE "MathProblem" ADD COLUMN "variantOfId" TEXT',
+      'ALTER TABLE "MathProblem" ADD COLUMN "variantKind" TEXT',
+      'ALTER TABLE "MathProblem" ADD COLUMN "variantCheck" TEXT',
     ]);
   });
   it("이미 있으면 아무것도 안 한다(두 번 실행해도 안전)", () => {
-    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw"] })).toEqual([]);
+    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck"] })).toEqual([]);
   });
   it("표가 없으면 건너뛴다", () => expect(planAddColumns({})).toEqual([]));
   it("목록의 칸은 schema에서 만든 첫 준비 문장과 모양이 같다", () => {
