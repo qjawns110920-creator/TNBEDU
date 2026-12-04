@@ -11,6 +11,7 @@ const navItems = [
   { href: "/worksheets", label: "학습지", icon: "🧮" },
   { href: "/assignments", label: "숙제 관리", icon: "🗓️" },
   { href: "/placement", label: "입학테스트", icon: "📝" },
+  { href: "/reports", label: "리포트", icon: "📈" },
   { href: "/admin/status", label: "현황판", icon: "📋" },
 ];
 
@@ -48,14 +49,14 @@ export default function Sidebar() {
   const drawerOpen = open && openedAt === pathname;
 
   useEffect(() => {
-    if (pathname === "/login" || pathname.startsWith("/p/")) return;
+    if (pathname === "/login" || pathname.startsWith("/p/") || pathname.startsWith("/r/")) return;
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : { user: null }))
       .then((d) => setRole(d.user?.role ?? null));
   }, [pathname]);
 
   // 로그인·입학테스트 응시 화면에는 메뉴를 보이지 않는다(응시자가 다른 화면으로 못 가게)
-  if (pathname === "/login" || pathname.startsWith("/p/")) return null;
+  if (pathname === "/login" || pathname.startsWith("/p/") || pathname.startsWith("/r/")) return null;
 
   const groups = [
     { title: null, items: navItems },

@@ -22,6 +22,7 @@ export const ADDED_COLUMNS: { table: string; column: string; type: string }[] = 
   { table: "MathProblem", column: "figureRedrawImageId", type: "TEXT" },
   { table: "MathProblem", column: "useFigureRedraw", type: "BOOLEAN NOT NULL DEFAULT false" },
   { table: "Worksheet", column: "isPlacement", type: "BOOLEAN NOT NULL DEFAULT false" },
+  { table: "TeacherComment", column: "period", type: "TEXT" },
 ];
 
 // 순수 함수: 표마다 지금 있는 칸 이름을 받아 덧붙일 문장을 만든다(표가 없으면 건너뜀)

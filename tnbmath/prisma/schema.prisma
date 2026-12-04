@@ -51,6 +51,7 @@ model StudentProfile {
   wrongNotes      WrongNote[]
   watchProgress   WatchProgress[]
   placementTests  PlacementTest[]
+  reportShares    ReportShare[]
 
   @@index([centerId])
   @@index([status])
@@ -448,6 +449,7 @@ model TeacherComment {
   scope        String   @default("overall") // "overall" | "area" | "submission"
   tagId        String?  // scope=area 일 때 능력영역 태그
   submissionId String?  // scope=submission 일 때
+  period       String?  // 리포트 한마디를 묶은 기간("week:2026-11-30" | "month:2026-12"), 없으면 기간 없는 코멘트
   body         String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -455,6 +457,27 @@ model TeacherComment {
   student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([studentId])
+}
+
+// 학부모에게 보내는 리포트 링크(/r/토큰). 로그인 없이 열리므로 추측할 수 없는 긴 토큰 + 30일 만료 + 선생님이 끄기.
+// 내용은 열 때마다 그 기간 리포트를 새로 계산한다(한마디를 고치면 링크에도 바로 반영).
+model ReportShare {
+  id           String    @id @default(cuid())
+  token        String    @unique // 32바이트 무작위(base64url 43자)
+  studentId    String
+  periodKind   String // "week" | "month"
+  periodKey    String // "2026-11-30" | "2026-12"
+  createdById  String // User.id
+  expiresAt    DateTime
+  revokedAt    DateTime? // 선생님이 끈 시각
+  viewCount    Int       @default(0)
+  lastViewedAt DateTime?
+  createdAt    DateTime  @default(now())
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, periodKind, periodKey])
+  @@index([expiresAt])
 }
 
 // 수학 문제 그림(잘라낸 이미지). 운영은 파일 저장소(R2)에 두고, 이 표에는 파일 이름과 크기만 남긴다

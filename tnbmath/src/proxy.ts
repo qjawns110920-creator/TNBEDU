@@ -13,6 +13,8 @@ const PUBLIC_PATHS = [
   "/api/student",
   "/p", // 입학테스트 응시 화면(계정 없이, 1회용 응시 코드로만 열림)
   "/api/placement-take", // 입학테스트 응시 API(각 핸들러가 응시 코드를 확인)
+  "/r", // 학부모 리포트 링크 화면(긴 무작위 토큰으로만 열림, 30일 만료)
+  "/api/report-view", // 학부모 리포트 링크 API(핸들러가 토큰·만료·끄기를 확인)
   "/api/cron", // Vercel Cron 호출 (CRON_SECRET로 각 핸들러가 자체 보호)
   "/api/gen-job-run", // 백그라운드 생성 다음 단계(작업 열쇠 또는 로그인을 핸들러가 확인)
 ];

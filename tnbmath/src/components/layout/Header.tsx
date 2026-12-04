@@ -9,6 +9,7 @@ const pageTitles: Record<string, string> = {
   "/worksheets": "학습지",
   "/assignments": "숙제 관리",
   "/placement": "입학테스트",
+  "/reports": "리포트",
   "/admin/status": "현황판",
   "/classes": "반 편성",
   "/admin/students": "학생 관리",
@@ -33,14 +34,14 @@ export default function Header() {
   const [me, setMe] = useState<Me | null>(null);
 
   useEffect(() => {
-    if (pathname === "/login" || pathname.startsWith("/p/")) return;
+    if (pathname === "/login" || pathname.startsWith("/p/") || pathname.startsWith("/r/")) return;
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : { user: null }))
       .then((d) => setMe(d.user));
   }, [pathname]);
 
   // 로그인·입학테스트 응시 화면에는 메뉴를 보이지 않는다(응시자가 다른 화면으로 못 가게)
-  if (pathname === "/login" || pathname.startsWith("/p/")) return null;
+  if (pathname === "/login" || pathname.startsWith("/p/") || pathname.startsWith("/r/")) return null;
 
   const title =
     pageTitles[pathname] ||
