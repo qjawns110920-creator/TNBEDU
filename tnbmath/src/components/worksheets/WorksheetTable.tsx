@@ -52,7 +52,7 @@ export default function WorksheetTable({
     else alert((await res.json().catch(() => ({}))).error || "복사하지 못했어요");
   }
   async function remove(row: WorksheetListRow) {
-    if (!confirm(`'${row.title}' 학습지를 삭제할까요?`)) return;
+    if (!confirm(`'${row.title}' 학습지를 휴지통으로 옮길까요?\n30일 안에는 휴지통에서 되살릴 수 있어요.`)) return;
     const res = await fetch(`/api/worksheets/${row.id}`, { method: "DELETE" });
     if (res.ok) onChanged();
     else alert((await res.json().catch(() => ({}))).error || "삭제하지 못했어요");

@@ -135,7 +135,7 @@ export default async function Dashboard() {
   const user = await getCurrentUser();
   const [problemCount, worksheetCount, recentProblems] = await Promise.all([
     prisma.mathProblem.count(),
-    prisma.worksheet.count(),
+    prisma.worksheet.count({ where: { deletedAt: null } }),
     prisma.mathProblem.findMany({
       orderBy: { createdAt: "desc" },
       take: 5,

@@ -17,6 +17,7 @@ model User {
 
   studentProfile StudentProfile?
   taughtClasses  Class[]         @relation("ClassTeacher")
+  favorites      ProblemFavorite[]
 }
 
 // ─── 학생 학습 플랫폼: 계정·조직 (P1) ───
@@ -245,6 +246,21 @@ model MathProblem {
   @@index([typeCode])
   @@index([dupKey])
   @@index([source])
+
+  favorites ProblemFavorite[]
+}
+
+// 즐겨찾는 문제: 선생님마다 따로(★). 문제나 계정을 지우면 함께 지워진다
+model ProblemFavorite {
+  userId    String
+  problemId String
+  createdAt DateTime @default(now())
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem MathProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, problemId])
+  @@index([problemId])
 }
 
 model Video {

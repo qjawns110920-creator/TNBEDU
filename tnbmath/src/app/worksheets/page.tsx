@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import WorksheetTable from "@/components/worksheets/WorksheetTable";
+import WorksheetTrash from "@/components/worksheets/WorksheetTrash";
 import type { WorksheetListRow } from "@/lib/worksheet-list";
 
 interface Tag {
@@ -28,6 +29,7 @@ export default function WorksheetsPage() {
   const [mathTags, setMathTags] = useState<Tag[]>([]);
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<"list" | "trash">("list");
 
   // 반 배정 모달 (반 + 개인 복수 선택)
   const [assignTarget, setAssignTarget] = useState<WorksheetRow | null>(null);
@@ -300,10 +302,37 @@ export default function WorksheetsPage() {
         </Link>
       </div>
 
-      {/* 목록 */}
-      <WorksheetTable rows={worksheets} loading={loading} onAssign={(r) => openAssign(r)} onChanged={() => load()} />
+      {/* 탭: 학습지 목록 · 문제은행 · 즐겨찾는 문제 · 휴지통 */}
+      <div className="flex gap-1 border-b border-gray-200 overflow-x-auto" role="tablist">
+        {[
+          { key: "list", label: "학습지 목록" },
+          { key: "bank", label: "문제은행", href: "/math-bank" },
+          { key: "fav", label: "★ 즐겨찾는 문제", href: "/math-bank?fav=1" },
+          { key: "trash", label: "휴지통" },
+        ].map((t) => {
+          const cls = `px-4 py-2.5 text-sm whitespace-nowrap border-b-2 -mb-px ${
+            tab === t.key ? "border-emerald-700 text-emerald-800 font-bold" : "border-transparent text-gray-600 hover:text-gray-900"
+          }`;
+          return t.href ? (
+            <Link key={t.key} href={t.href} className={cls}>
+              {t.label}
+            </Link>
+          ) : (
+            <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key as "list" | "trash")} className={cls}>
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === "list" ? (
+        <WorksheetTable rows={worksheets} loading={loading} onAssign={(r) => openAssign(r)} onChanged={() => load()} />
+      ) : (
+        <WorksheetTrash onChanged={() => load()} />
+      )}
 
       {/* 생성 폼 */}
+      {tab === "list" && (
       <details className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">
         <summary className="font-semibold text-gray-800 cursor-pointer">
           외부 문제지 등록 (문제지 파일 링크 + 정답키)
@@ -470,6 +499,7 @@ export default function WorksheetsPage() {
           </div>
         )}
       </details>
+      )}
 
       {/* 반 배정(과제 할당) 모달 — 반 + 개인 복수 선택 */}
       {assignTarget && (

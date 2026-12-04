@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
 import { typeCodeFilter } from "@/lib/math-types";
 
-// 수학 문제 은행 목록 (필터: grade, unit, source, sourceType=기출·교재·자작, difficulty, type=유형·단원·과정 코드, q=검색)
+// 수학 문제 은행 목록 (필터: grade, unit, source, sourceType=기출·교재·자작, difficulty, type=유형·단원·과정 코드, q=검색, fav=1 내 ★만)
 export async function GET(request: NextRequest) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
@@ -25,7 +25,9 @@ export async function GET(request: NextRequest) {
     sourceType?: string;
     problemLatex?: { contains: string };
     typeCode?: { equals: string } | { startsWith: string } | null;
+    favorites?: { some: { userId: string } };
   } = {};
+  if (sp.get("fav") === "1") where.favorites = { some: { userId: staff.sub } };
   if (sp.get("grade")) where.grade = sp.get("grade")!;
   if (sp.get("unit")) where.unit = sp.get("unit")!;
   if (sp.get("difficulty")) where.difficulty = sp.get("difficulty")!;

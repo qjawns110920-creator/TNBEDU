@@ -3,6 +3,7 @@
 // 학습지 구성 화면: 왼쪽에서 문제를 찾아 담고(직접 고르기·자동 만들기), 오른쪽에서 순서·정답·배점을 정해 저장한다.
 // 저장하면 바로 인쇄하거나 반에 숙제로 낼 수 있다.
 import { Suspense, useEffect, useMemo, useState } from "react";
+import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import Link from "next/link";
 import { WORKSHEET_CATEGORIES } from "@/lib/worksheet-summary";
 import { useSearchParams } from "next/navigation";
@@ -600,10 +601,13 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
   const [query, setQuery] = useState("");
   const [list, setList] = useState<Problem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [favOnly, setFavOnly] = useState(false);
+  const fav = useFavorites();
 
   useEffect(() => {
     let cancelled = false;
     const sp = new URLSearchParams();
+    if (favOnly) sp.set("fav", "1");
     if (type) sp.set("type", type);
     if (difficulty) sp.set("difficulty", difficulty);
     if (sourceType) sp.set("sourceType", sourceType);
@@ -618,13 +622,20 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
     return () => {
       cancelled = true;
     };
-  }, [type, difficulty, sourceType, query]);
+  }, [type, difficulty, sourceType, query, favOnly]);
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100">
       <div className="p-4 border-b border-gray-100 space-y-2">
         <h3 className="font-semibold text-gray-800">직접 고르기</h3>
         <div className="flex flex-wrap gap-2 items-center">
+          <button
+            onClick={() => setFavOnly((v) => !v)}
+            aria-pressed={favOnly}
+            className={`px-2.5 py-1.5 text-xs rounded-lg border ${favOnly ? "border-amber-400 bg-amber-50 text-amber-800 font-semibold" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+          >
+            ★ 내 즐겨찾기만
+          </button>
           <MathTypePicker value={type} onChange={setType} mode="filter" compact />
           <select aria-label="난이도" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs">
             <option value="">난이도 전체</option>
@@ -650,17 +661,22 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
       {loading ? (
         <p className="p-6 text-center text-sm text-gray-400">불러오는 중...</p>
       ) : list.length === 0 ? (
-        <p className="p-6 text-center text-sm text-gray-400">조건에 맞는 문제가 없어요.</p>
+        <p className="p-6 text-center text-sm text-gray-400">
+          {favOnly ? "즐겨찾는 문제가 없어요. 문제 옆 ☆를 눌러 모아 두세요." : "조건에 맞는 문제가 없어요."}
+        </p>
       ) : (
         <ul className="divide-y divide-gray-100 max-h-[70vh] overflow-y-auto">
           {list.map((p) => {
             const added = inSheet.has(p.id);
             return (
-              <li key={p.id}>
+              <li key={p.id} className="flex items-start">
+                <span className="pl-2 pt-2.5">
+                  <FavoriteStar on={fav.ids.has(p.id)} onToggle={() => fav.toggle(p.id)} />
+                </span>
                 <button
                   onClick={() => onAdd(p)}
                   disabled={added}
-                  className="w-full text-left p-3 hover:bg-emerald-50 disabled:bg-gray-50 disabled:opacity-60 space-y-1"
+                  className="flex-1 min-w-0 text-left p-3 pl-2 hover:bg-emerald-50 disabled:bg-gray-50 disabled:opacity-60 space-y-1"
                 >
                   <div className="flex flex-wrap gap-1 text-[11px] items-center">
                     {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}

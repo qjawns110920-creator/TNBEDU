@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import { useRouter } from "next/navigation";
 import MathText from "@/components/MathText";
 import VariantPanel from "@/components/math/VariantPanel";
@@ -188,6 +189,8 @@ export default function MathBankPage() {
   const [fKind, setFKind] = useState(""); // 출처 종류: 기출·교재·자작
   // 유형코드표에서 "문제 보기"로 오면 ?type= 으로 그 유형을 거른다
   const [fType, setFType] = useState("");
+  const [fFav, setFFav] = useState(false); // 내 ★만
+  const fav = useFavorites();
   const types = useMathTypes();
   const [q, setQ] = useState("");
 
@@ -232,8 +235,10 @@ export default function MathBankPage() {
 
   useEffect(() => {
     setSelected(loadSelection());
-    const t = new URLSearchParams(window.location.search).get("type");
+    const sp0 = new URLSearchParams(window.location.search);
+    const t = sp0.get("type");
     if (t) setFType(t);
+    if (sp0.get("fav") === "1") setFFav(true); // 학습지 화면의 "즐겨찾는 문제" 탭에서 왔을 때
   }, []);
   useEffect(() => {
     try {
@@ -253,6 +258,7 @@ export default function MathBankPage() {
     if (fDiff) sp.set("difficulty", fDiff);
     if (fKind) sp.set("sourceType", fKind);
     if (fType) sp.set("type", fType);
+    if (fFav) sp.set("fav", "1");
     if (q.trim()) sp.set("q", q.trim());
     const d = await (await fetch(`/api/math-problems?${sp}`)).json();
     const list: MathProblem[] = d.problems || [];
@@ -263,7 +269,7 @@ export default function MathBankPage() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fGrade, fUnit, fSource, fDiff, fKind, fType]);
+  }, [fGrade, fUnit, fSource, fDiff, fKind, fType, fFav]);
 
   // 쪽마다: 쪽 이미지 인식 → 문항 영역·그림을 잘라 "확인 목록"에 담는다(아직 저장 안 함).
   // 선생님이 확인 목록에서 고른 문항만 은행에 저장한다. 인식이 실패한 쪽은 건너뛰고 끝에 알려 준다.
@@ -666,6 +672,13 @@ export default function MathBankPage() {
 
       {/* 필터 */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 flex flex-wrap gap-2 items-center">
+        <button
+          onClick={() => setFFav((v) => !v)}
+          aria-pressed={fFav}
+          className={`px-2.5 py-1.5 text-xs rounded-lg border ${fFav ? "border-amber-400 bg-amber-50 text-amber-800 font-semibold" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+        >
+          ★ 내 즐겨찾기만
+        </button>
         <select value={fGrade} onChange={(e) => setFGrade(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs">
           <option value="">학년 전체</option>
           {facets.grades.map((g) => <option key={g} value={g}>{g}</option>)}
@@ -716,7 +729,9 @@ export default function MathBankPage() {
         {loading ? (
           <div className="p-8 text-center text-gray-400">불러오는 중...</div>
         ) : problems.length === 0 ? (
-          <div className="p-8 text-center text-gray-400">문제가 없습니다. 위에서 업로드하세요.</div>
+          <div className="p-8 text-center text-gray-400">
+            {fFav ? "즐겨찾는 문제가 없어요. 문제 옆 ☆를 눌러 모아 두세요." : "문제가 없습니다. 위에서 업로드하세요."}
+          </div>
         ) : (
           <ul className="divide-y divide-gray-100">
             {problems.map((p) => {
@@ -732,6 +747,7 @@ export default function MathBankPage() {
                       className="mr-1"
                       aria-label="학습지에 담기"
                     />
+                    <FavoriteStar on={fav.ids.has(p.id)} onToggle={() => fav.toggle(p.id)} />
                     {isSel && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white">
                         {selected.indexOf(p.id) + 1}번

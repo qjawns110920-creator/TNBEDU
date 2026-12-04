@@ -1,7 +1,7 @@
 // 학습지 목록(서버): 학습지마다 요약 줄·만든 사람을 붙인다
 import { prisma } from "@/lib/db";
 import { findMathType } from "@/lib/math-types";
-import { worksheetSummary, type SummaryProblem } from "@/lib/worksheet-summary";
+import { TRASH_DAYS, worksheetSummary, type SummaryProblem } from "@/lib/worksheet-summary";
 
 export interface WorksheetListRow {
   id: string;
@@ -50,4 +50,24 @@ export async function loadWorksheetList(opts: { trash: boolean }): Promise<Works
     createdBy: w.createdById ? (userName.get(w.createdById) ?? null) : null,
     deletedAt: w.deletedAt ? w.deletedAt.toISOString() : null,
   }));
+}
+
+// 휴지통에서 완전히 지우기. 입학테스트 응시 기록이 있으면 지우지 않는다(결과지가 이 학습지 문항을 쓴다).
+// 이미 낸 숙제는 남는다(학습지 연결만 비워짐).
+export async function purgeWorksheet(id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const placements = await prisma.placementTest.count({ where: { worksheetId: id } });
+  if (placements > 0) return { ok: false, reason: `입학테스트 응시 기록 ${placements}건이 있어 완전히 지울 수 없어요.` };
+  await prisma.worksheet.delete({ where: { id } });
+  return { ok: true };
+}
+
+// 매일 백업 때: 휴지통에 30일 넘게 있던 학습지를 완전히 지운다.
+// 숙제로 낸 적이 있는 학습지는 자동으로는 지우지 않는다(지난 숙제의 채점 화면이 이 학습지 문항을 쓴다).
+// 입학테스트 기록이 있는 것도 그대로 둔다.
+export async function purgeExpiredTrash(now = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - TRASH_DAYS * 24 * 3600_000);
+  const old = await prisma.worksheet.findMany({ where: { deletedAt: { not: null, lte: before }, assessments: { none: {} } }, select: { id: true } });
+  let n = 0;
+  for (const w of old) if ((await purgeWorksheet(w.id)).ok) n++;
+  return n;
 }

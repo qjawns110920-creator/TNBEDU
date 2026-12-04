@@ -178,6 +178,17 @@ CREATE TABLE IF NOT EXISTS "MathProblem" (
 );
 
 -- CreateTable
+CREATE TABLE IF NOT EXISTS "ProblemFavorite" (
+    "userId" TEXT NOT NULL,
+    "problemId" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    PRIMARY KEY ("userId", "problemId"),
+    CONSTRAINT "ProblemFavorite_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User" ("id") ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT "ProblemFavorite_problemId_fkey" FOREIGN KEY ("problemId") REFERENCES "MathProblem" ("id") ON DELETE CASCADE ON UPDATE CASCADE
+);
+
+-- CreateTable
 CREATE TABLE IF NOT EXISTS "Video" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "subject" TEXT NOT NULL DEFAULT 'english',
@@ -466,6 +477,9 @@ CREATE INDEX IF NOT EXISTS "MathProblem_dupKey_idx" ON "MathProblem"("dupKey");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "MathProblem_source_idx" ON "MathProblem"("source");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "ProblemFavorite_problemId_idx" ON "ProblemFavorite"("problemId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "VideoAssignment_classId_idx" ON "VideoAssignment"("classId");
