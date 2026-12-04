@@ -221,8 +221,52 @@ CREATE TABLE IF NOT EXISTS "Worksheet" (
     "grade" TEXT,
     "fileUrl" TEXT,
     "itemCount" INTEGER NOT NULL DEFAULT 0,
+    "isPlacement" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "PlacementTest" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "worksheetId" TEXT NOT NULL,
+    "mode" TEXT NOT NULL DEFAULT 'app',
+    "status" TEXT NOT NULL DEFAULT 'waiting',
+    "accessCode" TEXT,
+    "codeExpiresAt" DATETIME,
+    "name" TEXT,
+    "grade" TEXT,
+    "school" TEXT,
+    "parentPhone" TEXT,
+    "consentAt" DATETIME,
+    "startedAt" DATETIME,
+    "submittedAt" DATETIME,
+    "score" INTEGER NOT NULL DEFAULT 0,
+    "totalPoints" INTEGER NOT NULL DEFAULT 0,
+    "correctCount" INTEGER NOT NULL DEFAULT 0,
+    "itemCount" INTEGER NOT NULL DEFAULT 0,
+    "memo" TEXT,
+    "studentId" TEXT,
+    "registeredAt" DATETIME,
+    "piiDeletedAt" DATETIME,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" DATETIME NOT NULL,
+    CONSTRAINT "PlacementTest_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "Worksheet" ("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "PlacementTest_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "StudentProfile" ("id") ON DELETE SET NULL ON UPDATE CASCADE
+);
+
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "PlacementAnswer" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "placementTestId" TEXT NOT NULL,
+    "worksheetItemId" TEXT NOT NULL,
+    "selected" TEXT NOT NULL,
+    "isCorrect" BOOLEAN NOT NULL DEFAULT false,
+    "points" INTEGER NOT NULL DEFAULT 0,
+    "needsReview" BOOLEAN NOT NULL DEFAULT false,
+    "feedback" TEXT,
+    "timeSpentMs" INTEGER,
+    CONSTRAINT "PlacementAnswer_placementTestId_fkey" FOREIGN KEY ("placementTestId") REFERENCES "PlacementTest" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
@@ -411,6 +455,24 @@ CREATE INDEX IF NOT EXISTS "WatchProgress_videoId_idx" ON "WatchProgress"("video
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "WatchProgress_studentId_videoId_key" ON "WatchProgress"("studentId", "videoId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "PlacementTest_accessCode_key" ON "PlacementTest"("accessCode");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "PlacementTest_worksheetId_idx" ON "PlacementTest"("worksheetId");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "PlacementTest_status_idx" ON "PlacementTest"("status");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "PlacementTest_createdAt_idx" ON "PlacementTest"("createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "PlacementTest_studentId_idx" ON "PlacementTest"("studentId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "PlacementAnswer_placementTestId_worksheetItemId_key" ON "PlacementAnswer"("placementTestId", "worksheetItemId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "WorksheetItem_worksheetId_idx" ON "WorksheetItem"("worksheetId");

@@ -14,6 +14,7 @@ interface WorksheetRow {
   title: string;
   grade: string | null;
   fileUrl: string | null;
+  isPlacement: boolean;
   _count: { items: number };
 }
 interface ClassRow {
@@ -289,6 +290,18 @@ export default function WorksheetsPage() {
     if (!confirm("이 문제지를 삭제할까요?")) return;
     const res = await fetch(`/api/worksheets/${ws.id}`, { method: "DELETE" });
     if (res.ok) await load();
+    else alert((await res.json().catch(() => ({}))).error || "삭제 실패");
+  }
+
+  // 입학테스트용 표시: 켜면 입학테스트 화면에서 이 학습지로 응시를 시작할 수 있다
+  async function togglePlacement(ws: WorksheetRow) {
+    const res = await fetch(`/api/worksheets/${ws.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isPlacement: !ws.isPlacement }),
+    });
+    if (res.ok) await load();
+    else alert((await res.json().catch(() => ({}))).error || "바꾸지 못했어요");
   }
 
   const unitTags = mathTags.filter((t) => t.kind === "단원" || t.kind === "영역");
@@ -324,7 +337,12 @@ export default function WorksheetsPage() {
             {worksheets.map((ws) => (
               <li key={ws.id} className="p-4 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-medium text-gray-800 truncate">{ws.title}</p>
+                  <p className="font-medium text-gray-800 truncate">
+                    {ws.isPlacement && (
+                      <span className="mr-1.5 text-xs px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 align-middle">입학테스트용</span>
+                    )}
+                    {ws.title}
+                  </p>
                   <p className="text-xs text-gray-400">
                     {ws.grade} · {ws._count.items}문항
                     {ws.fileUrl ? " · 파일 링크 있음" : " · 파일 없음"}
@@ -342,6 +360,13 @@ export default function WorksheetsPage() {
                     className="text-sm px-3 py-1.5 bg-[#245B3E] text-white rounded-lg"
                   >
                     숙제로 내기
+                  </button>
+                  <button
+                    onClick={() => togglePlacement(ws)}
+                    className="text-xs text-indigo-600 hover:text-indigo-800"
+                    title="입학테스트 화면에서 이 학습지로 응시를 시작할 수 있게 합니다"
+                  >
+                    {ws.isPlacement ? "입학테스트 해제" : "입학테스트용으로"}
                   </button>
                   <button
                     onClick={() => remove(ws)}

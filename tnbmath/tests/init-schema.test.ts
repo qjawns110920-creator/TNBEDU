@@ -4,7 +4,7 @@ import path from "node:path";
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 import { INIT_STATEMENTS } from "@/lib/init-schema.generated";
-import { ADDED_COLUMNS, planAddColumns, planBootstrap } from "@/lib/db-bootstrap";
+import { ADDED_COLUMNS, planAddColumns, planBootstrap, planMissingTables } from "@/lib/db-bootstrap";
 
 const root = path.resolve(__dirname, "..");
 const sqlFile = readFileSync(path.join(root, "prisma/init-production.sql"), "utf8");
@@ -61,5 +61,28 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
       expect(create).toContain(`"${c.column}" ${c.type}`);
       expect(c.type).toMatch(/^(?!.*NOT NULL)|DEFAULT/); // NOT NULL이면 DEFAULT가 꼭 있어야 한다
     }
+  });
+});
+
+describe("이미 있는 DB에 새 표 만들기", () => {
+  it("없는 표와 그 표의 색인만 만든다", () => {
+    const have = INIT_STATEMENTS.map((s) => s.match(/^CREATE TABLE IF NOT EXISTS "([^"]+)"/)?.[1]).filter(
+      (t): t is string => !!t && !t.startsWith("Placement")
+    );
+    const plan = planMissingTables(have, INIT_STATEMENTS);
+    expect(plan.some((s) => s.startsWith('CREATE TABLE IF NOT EXISTS "PlacementTest"'))).toBe(true);
+    expect(plan.some((s) => s.startsWith('CREATE TABLE IF NOT EXISTS "PlacementAnswer"'))).toBe(true);
+    expect(plan.every((s) => /"Placement(Test|Answer)"/.test(s))).toBe(true);
+    expect(plan.some((s) => s.includes("INDEX"))).toBe(true);
+    // 표는 색인보다 먼저
+    const firstIndex = plan.findIndex((s) => s.includes("INDEX"));
+    expect(plan.slice(firstIndex).some((s) => s.startsWith("CREATE TABLE"))).toBe(false);
+  });
+  it("모두 있으면 아무것도 안 한다", () => {
+    const all = INIT_STATEMENTS.map((s) => s.match(/^CREATE TABLE IF NOT EXISTS "([^"]+)"/)?.[1]).filter((t): t is string => !!t);
+    expect(planMissingTables(all, INIT_STATEMENTS)).toEqual([]);
+  });
+  it("지우거나 바꾸는 문장은 없다", () => {
+    expect(planMissingTables([], INIT_STATEMENTS).every((s) => s.startsWith("CREATE "))).toBe(true);
   });
 });

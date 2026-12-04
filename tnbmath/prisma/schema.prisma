@@ -50,6 +50,7 @@ model StudentProfile {
   teacherComments TeacherComment[]
   wrongNotes      WrongNote[]
   watchProgress   WatchProgress[]
+  placementTests  PlacementTest[]
 
   @@index([centerId])
   @@index([status])
@@ -299,11 +300,68 @@ model Worksheet {
   grade     String?
   fileUrl   String?  // 문제지 이미지/PDF URL
   itemCount Int      @default(0)
+  isPlacement Boolean @default(false) // 입학테스트용 학습지(입학테스트 화면에서 고를 수 있다)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   items       WorksheetItem[]
   assessments Assessment[]
+  placements  PlacementTest[]
+}
+
+// ─── 입학테스트 (4단계) ───
+// 계정 없이 응시한다. 학원에서만 본다: 선생님이 "응시 시작"을 누르면 1회용 응시 코드가 생기고,
+// 학원 태블릿·PC에서 /p/코드 주소로 푼다(종이 응시는 선생님이 답을 한 줄로 입력).
+// 등록하지 않은 응시자의 이름·연락처는 6개월 뒤 지운다(점수·문항별 답은 이름 없이 남김).
+model PlacementTest {
+  id            String    @id @default(cuid())
+  worksheetId   String
+  mode          String    @default("app") // "app"(태블릿·PC) | "paper"(종이, 선생님이 답 입력)
+  status        String    @default("waiting") // waiting(응시 전) | in_progress | submitted
+  accessCode    String?   @unique // 응시 주소의 1회용 코드. 제출하거나 기한이 지나면 쓸 수 없다
+  codeExpiresAt DateTime?
+  name          String? // 응시자 이름(보관 기간이 지나면 지움)
+  grade         String?
+  school        String?
+  parentPhone   String?
+  consentAt     DateTime? // 개인정보 수집·이용 동의 시각
+  startedAt     DateTime?
+  submittedAt   DateTime?
+  score         Int       @default(0)
+  totalPoints   Int       @default(0)
+  correctCount  Int       @default(0)
+  itemCount     Int       @default(0)
+  memo          String? // 상담 메모(선생님)
+  studentId     String? // "학생으로 등록"하면 만든 학생과 연결
+  registeredAt  DateTime?
+  piiDeletedAt  DateTime? // 보관 기간이 지나 이름·연락처를 지운 시각
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  worksheet Worksheet         @relation(fields: [worksheetId], references: [id], onDelete: Restrict)
+  student   StudentProfile?   @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  answers   PlacementAnswer[]
+
+  @@index([worksheetId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([studentId])
+}
+
+model PlacementAnswer {
+  id              String  @id @default(cuid())
+  placementTestId String
+  worksheetItemId String
+  selected        String
+  isCorrect       Boolean @default(false)
+  points          Int     @default(0)
+  needsReview     Boolean @default(false) // 주관식 답을 규칙으로 판단하지 못함 → 선생님이 맞음/틀림을 정함
+  feedback        String?
+  timeSpentMs     Int? // 이 문항에 머문 시간(태블릿·PC 응시만)
+
+  placementTest PlacementTest @relation(fields: [placementTestId], references: [id], onDelete: Cascade)
+
+  @@unique([placementTestId, worksheetItemId])
 }
 
 model WorksheetItem {
