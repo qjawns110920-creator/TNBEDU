@@ -3,7 +3,9 @@
 // 학습지 구성 화면: 왼쪽에서 문제를 찾아 담고(직접 고르기·자동 만들기), 오른쪽에서 순서·정답·배점을 정해 저장한다.
 // 저장하면 바로 인쇄하거나 반에 숙제로 낼 수 있다.
 import { Suspense, useEffect, useMemo, useState } from "react";
+import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import Link from "next/link";
+import { WORKSHEET_CATEGORIES } from "@/lib/worksheet-summary";
 import { useSearchParams } from "next/navigation";
 import {
   DndContext,
@@ -82,6 +84,7 @@ function Composer() {
 
   const [title, setTitle] = useState("수학 학습지");
   const [grade, setGrade] = useState("");
+  const [category, setCategory] = useState(""); // 분류(내신대비 등), 비우면 분류 없음
   const [rows, setRows] = useState<Row[]>([]);
   const [restored, setRestored] = useState(false);
   const [msg, setMsg] = useState("");
@@ -103,10 +106,11 @@ function Composer() {
           }
         }
       } else {
-        const draft = readLocal<{ title: string; grade: string; rows: Row[] } | null>(DRAFT_KEY, null);
+        const draft = readLocal<{ title: string; grade: string; category?: string; rows: Row[] } | null>(DRAFT_KEY, null);
         if (draft && Array.isArray(draft.rows) && draft.rows.length > 0 && !cancelled) {
           setTitle(draft.title);
           setGrade(draft.grade);
+          setCategory(draft.category ?? "");
           setRows(draft.rows);
           setMsg(`만들던 학습지(${draft.rows.length}문제)를 이어서 보여 드려요.`);
         }
@@ -121,8 +125,8 @@ function Composer() {
   // 만드는 중인 학습지를 이 컴퓨터에 임시 저장(창을 닫아도 이어서)
   useEffect(() => {
     if (!restored || saved) return;
-    writeLocal(DRAFT_KEY, rows.length ? { title, grade, rows } : null);
-  }, [restored, saved, title, grade, rows]);
+    writeLocal(DRAFT_KEY, rows.length ? { title, grade, category, rows } : null);
+  }, [restored, saved, title, grade, category, rows]);
 
   const inSheet = useMemo(() => new Set(rows.map((r) => r.problem.id)), [rows]);
   const totalPoints = rows.reduce((s, r) => s + (Number(r.points) || 0), 0);
@@ -172,6 +176,7 @@ function Composer() {
         body: JSON.stringify({
           title: title.trim(),
           grade: grade || undefined,
+          category: category || undefined,
           items: rows.map((r) => ({ mathProblemId: r.problem.id, answer: r.answer.trim(), points: Number(r.points) || 1 })),
         }),
       });
@@ -220,7 +225,7 @@ function Composer() {
 
         {/* 오른쪽: 학습지 */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 space-y-3 min-w-0 lg:sticky lg:top-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             <input
               id="ws-title"
               aria-label="학습지 제목"
@@ -240,6 +245,17 @@ function Composer() {
               <option value="">학년 없음</option>
               {GRADES.map((g) => (
                 <option key={g}>{g}</option>
+              ))}
+            </select>
+            <select
+              aria-label="분류"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="border border-gray-300 rounded-lg px-2 py-2 text-sm"
+            >
+              <option value="">분류 없음</option>
+              {WORKSHEET_CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
               ))}
             </select>
           </div>
@@ -555,7 +571,7 @@ function AutoPick({
       <button
         onClick={run}
         disabled={busy}
-        className="px-4 py-2 text-sm font-medium rounded-lg bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50"
+        className="px-4 py-2 text-sm font-medium rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50"
       >
         {busy ? "고르는 중..." : "자동으로 담기"}
       </button>
@@ -563,12 +579,15 @@ function AutoPick({
   );
 }
 
-// AI 변형 문제 만들기 자리(다음 단계에서 기능을 붙인다)
+// AI 변형 문제 안내: 변형은 문제은행에서 만들고, 여기서는 "비슷한 문제 +1"로 담는다
 function AiVariantSlot() {
   return (
-    <div className="rounded-xl border border-dashed border-gray-300 p-4 text-sm text-gray-500">
-      <span className="font-semibold text-gray-600">AI 변형 문제 만들기</span> · 담은 문제의 숫자나 묻는 방식을 바꾼 새 문제를
-      AI가 만들고 정답을 계산으로 확인해요. 다음 단계에서 추가돼요.
+    <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 text-sm text-gray-600">
+      <span className="font-semibold text-violet-900">AI 변형 문제</span> · 문제은행에서 문제의{" "}
+      <Link href="/math-bank" className="text-violet-700 underline">
+        AI 변형
+      </Link>
+      으로 만들어 저장해 두면, 오른쪽 <b>비슷한 문제 +1</b>이 그 변형부터 담아요.
     </div>
   );
 }
@@ -582,10 +601,13 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
   const [query, setQuery] = useState("");
   const [list, setList] = useState<Problem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [favOnly, setFavOnly] = useState(false);
+  const fav = useFavorites();
 
   useEffect(() => {
     let cancelled = false;
     const sp = new URLSearchParams();
+    if (favOnly) sp.set("fav", "1");
     if (type) sp.set("type", type);
     if (difficulty) sp.set("difficulty", difficulty);
     if (sourceType) sp.set("sourceType", sourceType);
@@ -600,13 +622,20 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
     return () => {
       cancelled = true;
     };
-  }, [type, difficulty, sourceType, query]);
+  }, [type, difficulty, sourceType, query, favOnly]);
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-100">
       <div className="p-4 border-b border-gray-100 space-y-2">
         <h3 className="font-semibold text-gray-800">직접 고르기</h3>
         <div className="flex flex-wrap gap-2 items-center">
+          <button
+            onClick={() => setFavOnly((v) => !v)}
+            aria-pressed={favOnly}
+            className={`px-2.5 py-1.5 text-xs rounded-lg border ${favOnly ? "border-amber-400 bg-amber-50 text-amber-800 font-semibold" : "border-gray-300 text-gray-600 hover:bg-gray-50"}`}
+          >
+            ★ 내 즐겨찾기만
+          </button>
           <MathTypePicker value={type} onChange={setType} mode="filter" compact />
           <select aria-label="난이도" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className="border border-gray-300 rounded-lg px-2 py-1.5 text-xs">
             <option value="">난이도 전체</option>
@@ -632,17 +661,22 @@ function BankBrowser({ inSheet, onAdd }: { inSheet: Set<string>; onAdd: (p: Prob
       {loading ? (
         <p className="p-6 text-center text-sm text-gray-400">불러오는 중...</p>
       ) : list.length === 0 ? (
-        <p className="p-6 text-center text-sm text-gray-400">조건에 맞는 문제가 없어요.</p>
+        <p className="p-6 text-center text-sm text-gray-400">
+          {favOnly ? "즐겨찾는 문제가 없어요. 문제 옆 ☆를 눌러 모아 두세요." : "조건에 맞는 문제가 없어요."}
+        </p>
       ) : (
         <ul className="divide-y divide-gray-100 max-h-[70vh] overflow-y-auto">
           {list.map((p) => {
             const added = inSheet.has(p.id);
             return (
-              <li key={p.id}>
+              <li key={p.id} className="flex items-start">
+                <span className="pl-2 pt-2.5">
+                  <FavoriteStar on={fav.ids.has(p.id)} onToggle={() => fav.toggle(p.id)} />
+                </span>
                 <button
                   onClick={() => onAdd(p)}
                   disabled={added}
-                  className="w-full text-left p-3 hover:bg-emerald-50 disabled:bg-gray-50 disabled:opacity-60 space-y-1"
+                  className="flex-1 min-w-0 text-left p-3 pl-2 hover:bg-emerald-50 disabled:bg-gray-50 disabled:opacity-60 space-y-1"
                 >
                   <div className="flex flex-wrap gap-1 text-[11px] items-center">
                     {p.source && <span className="px-1.5 rounded bg-amber-50 text-amber-700">{p.source}</span>}

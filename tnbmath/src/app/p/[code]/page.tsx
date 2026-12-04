@@ -327,7 +327,7 @@ export default function PlacementTakePage() {
               flushTime();
               setStep("confirm");
             }}
-            className="flex-1 py-3 rounded-xl bg-indigo-600 text-white font-semibold"
+            className="flex-1 py-3 rounded-xl bg-emerald-700 text-white font-semibold"
           >
             다 풀었어요
           </button>

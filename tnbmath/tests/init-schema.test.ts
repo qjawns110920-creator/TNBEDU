@@ -57,6 +57,13 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
   it("이미 있으면 아무것도 안 한다(두 번 실행해도 안전)", () => {
     expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck"] })).toEqual([]);
   });
+  it("학습지 표: 분류·만든 사람·휴지통 칸을 덧붙인다", () => {
+    expect(planAddColumns({ Worksheet: ["id", "isPlacement"] })).toEqual([
+      'ALTER TABLE "Worksheet" ADD COLUMN "category" TEXT',
+      'ALTER TABLE "Worksheet" ADD COLUMN "createdById" TEXT',
+      'ALTER TABLE "Worksheet" ADD COLUMN "deletedAt" DATETIME',
+    ]);
+  });
   it("표가 없으면 건너뛴다", () => expect(planAddColumns({})).toEqual([]));
   it("목록의 칸은 schema에서 만든 첫 준비 문장과 모양이 같다", () => {
     for (const c of ADDED_COLUMNS) {

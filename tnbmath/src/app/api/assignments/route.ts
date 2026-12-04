@@ -60,6 +60,7 @@ export async function POST(request: NextRequest) {
 
   const ws = await prisma.worksheet.findUnique({ where: { id: body.worksheetId } });
   if (!ws) return NextResponse.json({ error: "학습지를 찾을 수 없습니다" }, { status: 400 });
+  if (ws.deletedAt) return NextResponse.json({ error: "휴지통에 있는 학습지예요. 되살린 뒤 숙제로 내 주세요." }, { status: 400 });
   const defaultTitle = ws.title;
   const assessmentData = { subject: "math", type: "worksheet", worksheetId: ws.id };
 

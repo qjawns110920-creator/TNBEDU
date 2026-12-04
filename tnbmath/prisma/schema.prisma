@@ -17,6 +17,7 @@ model User {
 
   studentProfile StudentProfile?
   taughtClasses  Class[]         @relation("ClassTeacher")
+  favorites      ProblemFavorite[]
 }
 
 // ─── 학생 학습 플랫폼: 계정·조직 (P1) ───
@@ -245,6 +246,21 @@ model MathProblem {
   @@index([typeCode])
   @@index([dupKey])
   @@index([source])
+
+  favorites ProblemFavorite[]
+}
+
+// 즐겨찾는 문제: 선생님마다 따로(★). 문제나 계정을 지우면 함께 지워진다
+model ProblemFavorite {
+  userId    String
+  problemId String
+  createdAt DateTime @default(now())
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem MathProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, problemId])
+  @@index([problemId])
 }
 
 model Video {
@@ -305,6 +321,9 @@ model Worksheet {
   fileUrl   String?  // 문제지 이미지/PDF URL
   itemCount Int      @default(0)
   isPlacement Boolean @default(false) // 입학테스트용 학습지(입학테스트 화면에서 고를 수 있다)
+  category    String?  // 분류: 내신대비·연습문제·모의고사·수능·테스트·숙제(src/lib/worksheet-summary.ts)
+  createdById String?  // 만든 선생님(User.id). 예전 학습지는 비어 있다
+  deletedAt   DateTime? // 휴지통에 넣은 때(30일 뒤 완전히 지움). null이면 보통 학습지
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

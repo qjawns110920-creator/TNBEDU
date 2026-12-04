@@ -273,7 +273,7 @@ export default function VideosPage() {
           <button
             onClick={create}
             disabled={saving}
-            className="px-5 py-2.5 bg-blue-600 text-white text-sm font-medium rounded-lg disabled:opacity-50"
+            className="px-5 py-2.5 bg-emerald-700 text-white text-sm font-medium rounded-lg disabled:opacity-50"
           >
             {saving ? "저장 중..." : "URL로 등록"}
           </button>

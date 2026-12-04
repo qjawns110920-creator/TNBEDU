@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import { backupChunks, backupDateKey } from "@/lib/backup";
 import { isR2Configured, putObject } from "@/lib/r2";
 import { purgeExpiredPlacementPii } from "@/lib/placement-store";
+import { purgeExpiredTrash } from "@/lib/worksheet-list";
 
 // 매일 자동 백업(로드맵 제안 10): 전체 DB를 JSON으로 묶어 압축한 뒤 R2의 backups/ 폴더에 저장한다.
 // Vercel Cron이 매일 한국 시간 새벽 3시에 부른다(vercel.json). CRON_SECRET로 보호(미설정 시 비활성).
@@ -35,5 +36,14 @@ export async function GET(request: NextRequest) {
     console.error("입학테스트 개인정보 정리 실패:", e);
     placementPiiPurged = "실패";
   }
-  return NextResponse.json({ ok: true, key, bytes: gz.length, rawBytes: json.length, placementPiiPurged });
+  // 휴지통에 30일 넘게 있던 학습지 완전히 지우기(백업을 먼저 했으니 오늘 백업에는 남아 있다)
+  let trashPurged: number | string = 0;
+  try {
+    trashPurged = await purgeExpiredTrash(now);
+    if (trashPurged > 0) console.log(`휴지통 학습지 ${trashPurged}개를 완전히 지웠습니다(30일 지남)`);
+  } catch (e) {
+    console.error("휴지통 정리 실패:", e);
+    trashPurged = "실패";
+  }
+  return NextResponse.json({ ok: true, key, bytes: gz.length, rawBytes: json.length, placementPiiPurged, trashPurged });
 }

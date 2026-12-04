@@ -135,7 +135,7 @@ export default async function Dashboard() {
   const user = await getCurrentUser();
   const [problemCount, worksheetCount, recentProblems] = await Promise.all([
     prisma.mathProblem.count(),
-    prisma.worksheet.count(),
+    prisma.worksheet.count({ where: { deletedAt: null } }),
     prisma.mathProblem.findMany({
       orderBy: { createdAt: "desc" },
       take: 5,
@@ -169,7 +169,7 @@ export default async function Dashboard() {
           <div className="flex gap-2 mt-3">
             <Link
               href="/math-bank"
-              className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
+              className="px-4 py-2 bg-emerald-700 text-white text-sm rounded-lg hover:bg-emerald-800 transition-colors"
             >
               문제 올리기
             </Link>

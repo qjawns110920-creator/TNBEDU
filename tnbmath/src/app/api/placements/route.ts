@@ -20,7 +20,7 @@ export async function GET() {
       },
     }),
     prisma.worksheet.findMany({
-      where: { isPlacement: true },
+      where: { isPlacement: true, deletedAt: null }, // 휴지통 학습지는 빼고
       orderBy: { createdAt: "desc" },
       select: { id: true, title: true, grade: true, _count: { select: { items: true } } },
     }),
@@ -39,10 +39,10 @@ export async function POST(request: NextRequest) {
   const ws = typeof body?.worksheetId === "string"
     ? await prisma.worksheet.findUnique({
         where: { id: body.worksheetId },
-        select: { id: true, isPlacement: true, items: { select: { mathProblemId: true } } },
+        select: { id: true, isPlacement: true, deletedAt: true, items: { select: { mathProblemId: true } } },
       })
     : null;
-  if (!ws || !ws.isPlacement) return NextResponse.json({ error: "입학테스트용 학습지를 골라 주세요" }, { status: 400 });
+  if (!ws || !ws.isPlacement || ws.deletedAt) return NextResponse.json({ error: "입학테스트용 학습지를 골라 주세요" }, { status: 400 });
   if (ws.items.length === 0) return NextResponse.json({ error: "문항이 없는 학습지예요" }, { status: 400 });
 
   if (mode === "app") {

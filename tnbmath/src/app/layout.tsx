@@ -46,7 +46,7 @@ export default function RootLayout({
         <link rel="icon" href="/icon.svg" type="image/svg+xml" />
         <link rel="apple-touch-icon" href="/icon.svg" />
       </head>
-      <body className="min-h-full flex">
+      <body className="min-h-full flex flex-col bg-gray-50">
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -96,9 +96,10 @@ export default function RootLayout({
             `,
           }}
         />
-        <Sidebar />
-        <div className="flex-1 flex flex-col min-h-screen min-w-0 bg-gray-50">
-          <Header />
+        {/* 위: 큰 메뉴(수업 준비 · 수업 · 관리) / 아래: 왼쪽 세부 메뉴 + 본문 */}
+        <Header />
+        <div className="flex-1 flex min-w-0">
+          <Sidebar />
           <main className="flex-1 min-w-0 p-4 md:p-8">{children}</main>
         </div>
       </body>

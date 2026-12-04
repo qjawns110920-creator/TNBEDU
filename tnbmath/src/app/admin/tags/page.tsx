@@ -118,7 +118,7 @@ export default function TagsPage() {
           />
           <button
             onClick={createTag}
-            className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700"
+            className="px-4 py-2 bg-emerald-700 text-white text-sm rounded-lg hover:bg-emerald-800"
           >
             추가
           </button>
