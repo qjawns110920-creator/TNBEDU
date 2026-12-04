@@ -222,16 +222,17 @@ export default function PlacementDetailPage() {
   function applyQuick(line: string) {
     setQuick(line);
     const digits = [...line.replace(/\s+/g, "")];
-    let k = 0;
-    setInputs((prev) =>
-      items.map((it, i) => {
+    // k는 업데이트 함수 안에서 세야 한다(개발 모드에서 React가 이 함수를 두 번 부른다)
+    setInputs((prev) => {
+      let k = 0;
+      return items.map((it, i) => {
         if (it.choicesCount == null) return prev[i] ?? "";
         const ch = digits[k++];
         if (ch === undefined) return prev[i] ?? "";
         const n = Number(ch);
         return Number.isInteger(n) && n >= 1 && n <= 9 ? CIRCLED[n - 1] : "";
-      })
-    );
+      });
+    });
   }
 
   async function saveAnswers() {
