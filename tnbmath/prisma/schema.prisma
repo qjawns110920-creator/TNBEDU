@@ -224,6 +224,7 @@ model MathProblem {
   problemLatex String   // 문제 본문(LaTeX/텍스트)
   answer       String?  // 정답
   answerLatex  String?
+  answerSource String?  // 정답이 어디서 왔나: "정답지" | "AI풀이" | "선생님" (비면 예전 방식)
   solution     String?  // 풀이/해설
   imageUrl     String?  // 원본 이미지(R2 key, 그래프·도형 보존)
   templateCode String?  // 쌍둥이 템플릿(SymPy, P3)

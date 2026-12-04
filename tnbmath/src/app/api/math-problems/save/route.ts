@@ -7,10 +7,12 @@ import { duplicateKey } from "@/lib/math-duplicate";
 import { svgToStoredImage } from "@/lib/figure-svg";
 import { SOURCE_TYPES } from "@/lib/content-policy";
 import { normalizeDifficulty } from "@/lib/difficulty";
+import { fitAnswer } from "@/lib/math-answer-fill";
 
 // 업로드로 인식한 문항 중 선생님이 고른 것 하나를 은행에 저장(문제 + 잘라 둔 원본·그림 함께).
 // body: { source?, sourceType?, grade?, page?, problem: { number?, problemLatex, solution?, unit?, difficulty? },
-//         crop?: Img, figure?: Img, figureRedraw?: string(SVG), useFigureRedraw?: boolean }
+//         crop?: Img, figure?: Img, figureRedraw?: string(SVG), useFigureRedraw?: boolean,
+//         answer?: 정답지에서 읽은 정답(answerSource "정답지"로 저장) }
 // 한 번에 한 문항씩 보낸다(요청 크기 제한 4.5MB 안에 그림 두 장이 들어가게).
 
 // 출처 종류는 정해진 값만. 없으면 출처가 있을 때 기출로 본다
@@ -65,6 +67,7 @@ export async function POST(request: NextRequest) {
       ids.useFigureRedraw = body.useFigureRedraw === true;
     }
     const difficulty = text(p.difficulty);
+    const answer = text(body.answer);
     return tx.mathProblem.create({
       data: {
         source,
@@ -76,6 +79,7 @@ export async function POST(request: NextRequest) {
         problemLatex,
         dupKey: duplicateKey(problemLatex),
         solution: text(p.solution),
+        ...(answer ? { answer: fitAnswer(answer, problemLatex), answerSource: "정답지" } : {}),
         sourcePage: Number.isInteger(body.page) && body.page > 0 ? body.page : null,
         ...ids,
       },

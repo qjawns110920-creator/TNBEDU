@@ -159,6 +159,7 @@ CREATE TABLE IF NOT EXISTS "MathProblem" (
     "problemLatex" TEXT NOT NULL,
     "answer" TEXT,
     "answerLatex" TEXT,
+    "answerSource" TEXT,
     "solution" TEXT,
     "imageUrl" TEXT,
     "templateCode" TEXT,

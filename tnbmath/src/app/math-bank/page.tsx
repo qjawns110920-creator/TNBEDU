@@ -1,6 +1,7 @@
 "use client";
 
-import { runAutoType } from "@/lib/auto-type-client";
+import { runAutoAnswer, runAutoType } from "@/lib/auto-type-client";
+import { ANSWER_SOURCE_LABEL, matchPrintedAnswers, parsePrintedAnswers, type AnswerSource, type PrintedAnswer } from "@/lib/math-answer-fill";
 import { useEffect, useRef, useState } from "react";
 import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import { useRouter } from "next/navigation";
@@ -17,6 +18,7 @@ import { DIFFICULTIES, difficultyLabelOf } from "@/lib/difficulty";
 
 interface MathProblem {
   id: string;
+  answerSource?: string | null;
   source: string | null;
   sourceType: string | null;
   grade: string | null;
@@ -78,6 +80,7 @@ interface Draft {
   redraw?: DraftRedraw;
   checked: boolean;
   duplicate?: { id: string; label: string; similarity: number } | null; // 이미 은행에 있는 같은 문제
+  answer?: string | null; // 같은 파일의 정답·해설 쪽에서 읽은 정답
 }
 
 // 확인 목록 문제 중 이미 은행에 있는 것을 찾는다. 검사가 실패해도 올리기는 계속한다.
@@ -281,6 +284,8 @@ export default function MathBankPage() {
     let found = 0;
     const failed: number[] = [];
     const meta = { source: source.trim(), sourceType, grade: uploadGrade };
+    const printed: PrintedAnswer[] = []; // 정답·해설 쪽에서 읽은 번호별 정답
+    const uploaded: { key: string; number: number | null; problemLatex: string }[] = [];
     try {
       setIngestLog("파일 여는 중...");
       const doc = await openPages(file);
@@ -305,6 +310,7 @@ export default function MathBankPage() {
           });
           const r = await res.json().catch(() => ({}));
           if (!res.ok) throw new Error(r.error || "인식 실패");
+          printed.push(...((r.answers ?? []) as PrintedAnswer[]));
           const list = (r.problems ?? []) as ExtractedProblem[];
           const found0: Draft[] = list.map((p, i) => ({
             key: `${Date.now()}-${page}-${i}`,
@@ -325,6 +331,7 @@ export default function MathBankPage() {
           const dups = await findDuplicates(meta.source, found0);
           const drafts = found0.map((d) => (dups[d.key] ? { ...d, duplicate: dups[d.key], checked: false } : d));
           found += drafts.length;
+          uploaded.push(...drafts.map((d) => ({ key: d.key, number: d.number, problemLatex: d.problemLatex })));
           setDrafts((d) => [...d, ...drafts]);
           // 그림 새로 그리기는 지금 자동으로 하지 않는다(2026-12-04 원장님 결정: 결과 품질을 고칠 때까지
           // 비용 절약). 필요한 문제만 "AI로 새로 그리기" 버튼으로 그린다.
@@ -333,9 +340,32 @@ export default function MathBankPage() {
           failed.push(page);
         }
       }
+      // 정답·해설 쪽이 있었으면 번호를 맞춰 정답을 넣는다. 이 파일에 없는 번호는 같은 출처의 은행 문제에 넣는다
+      let answerNote = "";
+      const answers = parsePrintedAnswers(printed);
+      if (answers.length) {
+        const m = matchPrintedAnswers(uploaded, answers);
+        if (m.size) setDrafts((ds) => ds.map((d) => (m.has(d.key) ? { ...d, answer: m.get(d.key) } : d)));
+        const usedNumbers = new Set(uploaded.filter((u) => m.has(u.key)).map((u) => u.number));
+        const rest = answers.filter((a) => !usedNumbers.has(a.number));
+        let bankFilled = 0;
+        if (rest.length && meta.source) {
+          const fr = await fetch("/api/math-problems/fill-answers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ source: meta.source, answers: rest }),
+          });
+          bankFilled = (await fr.json().catch(() => ({}))).filled ?? 0;
+        }
+        answerNote =
+          ` 정답 쪽에서 정답 ${answers.length}개를 읽어 ${m.size}문제에 넣었어요.` +
+          (bankFilled ? ` 이미 저장된 같은 출처 문제 ${bankFilled}개에도 넣었어요.` : "") +
+          (rest.length && !meta.source && !uploaded.length ? " (정답지만 따로 올릴 때는 '출처'를 문제 올릴 때와 똑같이 적어야 맞춰 넣을 수 있어요.)" : "");
+      }
       setIngestLog(
         (stopRef.current ? "멈춤 · " : "인식 끝 · ") +
           `문제 ${found}개를 찾았어요. 아래 확인 목록에서 저장할 문제만 골라 "저장"을 누르세요.` +
+          answerNote +
           (failed.length
             ? ` 실패한 쪽: ${failed.join(", ")} — 시작·끝 쪽을 그 쪽으로 맞추고 같은 파일을 다시 올리면 그 쪽만 읽어요.`
             : "")
@@ -362,6 +392,7 @@ export default function MathBankPage() {
     let ok = 0;
     const errors: string[] = [];
     const savedIds: string[] = [];
+    const noAnswerIds: string[] = [];
     try {
       for (const d of targets) {
         setIngestLog(`저장 중 ${ok + errors.length + 1}/${targets.length}`);
@@ -384,12 +415,14 @@ export default function MathBankPage() {
             figure: d.figure ?? undefined,
             figureRedraw: d.redraw?.status === "done" && d.redraw.svg ? d.redraw.svg : undefined,
             useFigureRedraw: d.redraw?.status === "done" && d.redraw.use,
+            answer: d.answer || undefined,
           }),
         });
         if (res.ok) {
           ok++;
           const saved = await res.json().catch(() => ({}));
           if (saved?.problem?.id && !saved.problem.typeCode) savedIds.push(saved.problem.id);
+          if (saved?.problem?.id && !saved.problem.answer) noAnswerIds.push(saved.problem.id);
           setDrafts((list) => list.filter((x) => x.key !== d.key));
         } else {
           const r = await res.json().catch(() => ({}));
@@ -399,15 +432,32 @@ export default function MathBankPage() {
       const savedMsg =
         `문제 ${ok}개를 은행에 저장했어요.` + (errors.length ? ` 저장 못 한 문제 ${errors.length}개(확인 목록에 남김): ${errors.slice(0, 3).join(" / ")}` : "");
       // 저장한 문제에 AI가 유형을 붙인다(실패해도 저장은 그대로, 학습지 만들기에서 다시 붙일 수 있음)
+      let logBase = savedMsg; // 다음 안내가 이어 붙는 앞부분
       if (savedIds.length) {
         setIngestLog(`${savedMsg} AI가 유형을 붙이는 중...`);
         try {
           const r = await runAutoType({ ids: savedIds, onProgress: (done, left) => setIngestLog(`${savedMsg} AI가 유형을 붙이는 중... ${done}개 완료, ${left}개 남음`) });
-          setIngestLog(`${savedMsg} 유형 ${r.updated}개 붙임${r.failed ? `, ${r.failed}개는 못 찾음(고치기에서 골라 주세요)` : ""}.`);
+          logBase = `${savedMsg} 유형 ${r.updated}개 붙임${r.failed ? `, ${r.failed}개는 못 찾음(고치기에서 골라 주세요)` : ""}.`;
         } catch (e) {
-          setIngestLog(`${savedMsg} 유형은 못 붙였어요(${e instanceof Error ? e.message : "오류"}). 학습지 만들기 1단계에서 다시 붙일 수 있어요.`);
+          logBase = `${savedMsg} 유형은 못 붙였어요(${e instanceof Error ? e.message : "오류"}). 학습지 만들기 1단계에서 다시 붙일 수 있어요.`;
         }
+        setIngestLog(logBase);
       } else setIngestLog(savedMsg);
+      // 정답지가 없던 문제는 AI가 두 번 따로 풀어 답이 같을 때만 넣는다(그림 문제는 건너뜀)
+      if (noAnswerIds.length) {
+        const before = logBase;
+        try {
+          const r = await runAutoAnswer({ ids: noAnswerIds, onProgress: (done, left) => setIngestLog(`${before} AI가 정답을 푸는 중... ${done}개 채움, ${left}개 남음`) });
+          setIngestLog(
+            `${before} AI 풀이로 정답 ${r.filled}개 채움(확인 권장)` +
+              (r.failed ? `, ${r.failed}개는 두 풀이가 달라 비워 둠` : "") +
+              (r.figure ? `, 그림 문제 ${r.figure}개는 직접 입력` : "") +
+              "."
+          );
+        } catch (e) {
+          setIngestLog(`${before} 정답은 못 채웠어요(${e instanceof Error ? e.message : "오류"}).`);
+        }
+      }
       await load();
     } finally {
       setSavingDrafts(false);
@@ -640,6 +690,7 @@ export default function MathBankPage() {
                   </span>
                   {d.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.unit}</span>}
                   {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(d.difficulty)}</span>}
+                  {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 {d.answer} (정답지)</span>}
                   {d.duplicate && (
                     <span
                       className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200"
@@ -860,6 +911,11 @@ export default function MathBankPage() {
                   {p.answer && (
                     <p className="text-xs text-gray-500">
                       정답: <MathText text={p.answer} />
+                      {p.answerSource && (
+                        <span className={`ml-1.5 px-1 rounded ${p.answerSource === "AI풀이" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
+                          {ANSWER_SOURCE_LABEL[p.answerSource as AnswerSource] ?? p.answerSource}
+                        </span>
+                      )}
                     </p>
                   )}
                 </li>
