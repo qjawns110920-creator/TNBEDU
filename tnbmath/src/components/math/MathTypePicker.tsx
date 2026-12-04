@@ -23,7 +23,8 @@ export function loadMathTypes(fresh = false): Promise<MathTypesData> {
   return cache;
 }
 
-export function useMathTypes(fresh = false) {
+// version을 바꾸면 다시 받는다(예: 유형을 붙인 뒤 문제 수 새로 고침)
+export function useMathTypes(fresh = false, version = 0) {
   const [data, setData] = useState<MathTypesData | null>(null);
   useEffect(() => {
     let alive = true;
@@ -33,7 +34,7 @@ export function useMathTypes(fresh = false) {
     return () => {
       alive = false;
     };
-  }, [fresh]);
+  }, [fresh, version]);
   return data;
 }
 

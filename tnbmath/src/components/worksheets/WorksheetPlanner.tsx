@@ -4,6 +4,7 @@
 // 고른 유형마다 고르게 문제를 뽑아 2단계(다듬기)로 넘긴다.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMathTypes } from "@/components/math/MathTypePicker";
+import { runAutoType } from "@/lib/auto-type-client";
 import type { MathTypeCourse, MathTypeUnit } from "@/lib/math-types";
 import { DIFFICULTIES, type Difficulty } from "@/lib/difficulty";
 import {
@@ -71,7 +72,25 @@ export default function WorksheetPlanner({
   onPicked: (problems: PlannedProblem[], note: string, mode: "replace" | "append", grade: string | null) => void;
   onSkip: () => void;
 }) {
-  const types = useMathTypes(true);
+  const [typesVersion, setTypesVersion] = useState(0);
+  const types = useMathTypes(true, typesVersion);
+  const [autoTyping, setAutoTyping] = useState<string | null>(null); // 진행 문구
+  const [autoTypeBusy, setAutoTypeBusy] = useState(false);
+  async function autoType() {
+    if (!types?.untyped) return;
+    if (!confirm(`유형이 비어 있는 문제 ${types.untyped}개에 AI가 유형을 골라 붙여요.\n(AI 사용료가 조금 들어요. 틀린 유형은 문제은행 '고치기'에서 바꿀 수 있어요.)`)) return;
+    setAutoTyping("AI가 유형을 고르는 중...");
+    setAutoTypeBusy(true);
+    try {
+      const r = await runAutoType({ onProgress: (done, left) => setAutoTyping(`유형을 붙이는 중... ${done}개 완료, ${left}개 남음`) });
+      setAutoTyping(`${r.updated}개에 유형을 붙였어요.${r.failed ? ` ${r.failed}개는 맞는 유형을 못 찾았어요(문제은행에서 직접 골라 주세요).` : ""}`);
+    } catch (e) {
+      setAutoTyping(e instanceof Error ? e.message : "유형 붙이기에 실패했어요.");
+    } finally {
+      setAutoTypeBusy(false);
+      setTypesVersion((v) => v + 1);
+    }
+  }
   const counts = types?.counts ?? {};
   const [level, setLevel] = useState<Level>("고");
   const [courseCode, setCourseCode] = useState("");
@@ -218,10 +237,18 @@ export default function WorksheetPlanner({
             문제은행에 문제가 있는 유형만 보기
           </label>
           {types?.untyped ? (
-            <p className="text-xs text-amber-700">
-              유형이 비어 있는 문제 {types.untyped}개는 여기서 고를 수 없어요. 문제은행에서 유형을 붙이면 나타나요.
-            </p>
+            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800" data-testid="untyped-note">
+              <span>유형이 비어 있는 문제 {types.untyped}개는 여기서 고를 수 없어요.</span>
+              <button
+                onClick={autoType}
+                disabled={autoTypeBusy}
+                className="rounded-md bg-amber-600 px-2.5 py-1 font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                AI로 유형 붙이기
+              </button>
+            </div>
           ) : null}
+          {autoTyping && <p className="text-xs text-gray-600" data-testid="auto-type-status">{autoTyping}</p>}
         </div>
 
         <div className="p-2 md:p-3 max-h-[62vh] overflow-y-auto text-sm" data-testid="type-tree">

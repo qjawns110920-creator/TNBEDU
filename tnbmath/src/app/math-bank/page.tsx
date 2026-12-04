@@ -1,5 +1,6 @@
 "use client";
 
+import { runAutoType } from "@/lib/auto-type-client";
 import { useEffect, useRef, useState } from "react";
 import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import { useRouter } from "next/navigation";
@@ -360,6 +361,7 @@ export default function MathBankPage() {
     setSavingDrafts(true);
     let ok = 0;
     const errors: string[] = [];
+    const savedIds: string[] = [];
     try {
       for (const d of targets) {
         setIngestLog(`저장 중 ${ok + errors.length + 1}/${targets.length}`);
@@ -386,15 +388,26 @@ export default function MathBankPage() {
         });
         if (res.ok) {
           ok++;
+          const saved = await res.json().catch(() => ({}));
+          if (saved?.problem?.id && !saved.problem.typeCode) savedIds.push(saved.problem.id);
           setDrafts((list) => list.filter((x) => x.key !== d.key));
         } else {
           const r = await res.json().catch(() => ({}));
           errors.push(`${d.page}쪽 #${d.number ?? "?"}: ${r.error || "저장 실패"}`);
         }
       }
-      setIngestLog(
-        `문제 ${ok}개를 은행에 저장했어요.` + (errors.length ? ` 저장 못 한 문제 ${errors.length}개(확인 목록에 남김): ${errors.slice(0, 3).join(" / ")}` : "")
-      );
+      const savedMsg =
+        `문제 ${ok}개를 은행에 저장했어요.` + (errors.length ? ` 저장 못 한 문제 ${errors.length}개(확인 목록에 남김): ${errors.slice(0, 3).join(" / ")}` : "");
+      // 저장한 문제에 AI가 유형을 붙인다(실패해도 저장은 그대로, 학습지 만들기에서 다시 붙일 수 있음)
+      if (savedIds.length) {
+        setIngestLog(`${savedMsg} AI가 유형을 붙이는 중...`);
+        try {
+          const r = await runAutoType({ ids: savedIds, onProgress: (done, left) => setIngestLog(`${savedMsg} AI가 유형을 붙이는 중... ${done}개 완료, ${left}개 남음`) });
+          setIngestLog(`${savedMsg} 유형 ${r.updated}개 붙임${r.failed ? `, ${r.failed}개는 못 찾음(고치기에서 골라 주세요)` : ""}.`);
+        } catch (e) {
+          setIngestLog(`${savedMsg} 유형은 못 붙였어요(${e instanceof Error ? e.message : "오류"}). 학습지 만들기 1단계에서 다시 붙일 수 있어요.`);
+        }
+      } else setIngestLog(savedMsg);
       await load();
     } finally {
       setSavingDrafts(false);
