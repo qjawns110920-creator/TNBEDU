@@ -311,8 +311,8 @@ export default function MathBankPage() {
           const drafts = found0.map((d) => (dups[d.key] ? { ...d, duplicate: dups[d.key], checked: false } : d));
           found += drafts.length;
           setDrafts((d) => [...d, ...drafts]);
-          // 그림이 있는 문제는 AI가 바로 새로 그린다(이미 은행에 있는 문제는 비용을 아끼려고 건너뜀 → 필요하면 버튼으로)
-          for (const d of drafts) if (d.figure && !d.duplicate) redrawDraft(d.key, d.figure, d.problemLatex);
+          // 그림 새로 그리기는 지금 자동으로 하지 않는다(2026-12-04 원장님 결정: 결과 품질을 고칠 때까지
+          // 비용 절약). 필요한 문제만 "AI로 새로 그리기" 버튼으로 그린다.
         } catch (e) {
           console.warn(`쪽 ${page} 인식 실패`, e);
           failed.push(page);

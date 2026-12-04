@@ -103,6 +103,9 @@ Vercel에서 **Add New → Project → GitHub 저장소 `TNBEDU` 가져오기**�
 **새 칸 자동 덧붙이기(2026-12-03부터):** 기존 표에 새 칸만 더하는 변경은 `src/lib/db-bootstrap.ts`의 `ADDED_COLUMNS` 목록에 적어 두면, 서버가 켜질 때(`src/instrumentation.ts`) 빠진 칸만 `ALTER TABLE ... ADD COLUMN`으로 덧붙입니다. 지우거나 바꾸는 문장은 절대 실행하지 않고, 이미 있으면 아무것도 안 합니다. 그래도 **PR을 merge하기 전에 관리 → 데이터 백업을 먼저 받고**, PR merge를 원장님 승인으로 봅니다. 덧붙인 기록은 Vercel 로그에 "DB에 새 칸을 덧붙입니다"로 남습니다.
 - 2026-12-03: MathProblem에 `figureRedrawImageId`(AI가 새로 그린 그림), `useFigureRedraw`(새 그림 쓰기) 추가
 
+## 나중에 고칠 것
+- **AI 그림 새로 그리기 품질**(2026-12-04): 실제 그래프·도형 문제로 써 보니 원본과 잘 맞지 않았다. 고칠 때까지 올릴 때 자동으로 그리지 않고 버튼으로만 그린다(`math-bank/page.tsx`). 고칠 때는 잘 안 된 사례 캡처(원본·새 그림)와 틀린 점부터 모으고, 그리는 지시문(`claude.ts`의 `redrawFigure`)·모델·생각하기(thinking) 사용을 비교한 뒤 자동 그리기를 다시 켤지 정한다.
+
 ## 6. 첫 운영 점검표
 
 - [ ] 선생님용 주소에서 `SEED_ADMIN_USERNAME`/`PASSWORD`로 로그인된다
