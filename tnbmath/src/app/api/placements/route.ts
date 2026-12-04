@@ -20,7 +20,7 @@ export async function GET() {
       },
     }),
     prisma.worksheet.findMany({
-      where: { isPlacement: true },
+      where: { isPlacement: true, deletedAt: null }, // 휴지통 학습지는 빼고
       orderBy: { createdAt: "desc" },
       select: { id: true, title: true, grade: true, _count: { select: { items: true } } },
     }),

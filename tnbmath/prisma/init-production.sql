@@ -225,6 +225,9 @@ CREATE TABLE IF NOT EXISTS "Worksheet" (
     "fileUrl" TEXT,
     "itemCount" INTEGER NOT NULL DEFAULT 0,
     "isPlacement" BOOLEAN NOT NULL DEFAULT false,
+    "category" TEXT,
+    "createdById" TEXT,
+    "deletedAt" DATETIME,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 );

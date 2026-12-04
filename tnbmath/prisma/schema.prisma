@@ -305,6 +305,9 @@ model Worksheet {
   fileUrl   String?  // 문제지 이미지/PDF URL
   itemCount Int      @default(0)
   isPlacement Boolean @default(false) // 입학테스트용 학습지(입학테스트 화면에서 고를 수 있다)
+  category    String?  // 분류: 내신대비·연습문제·모의고사·수능·테스트·숙제(src/lib/worksheet-summary.ts)
+  createdById String?  // 만든 선생님(User.id). 예전 학습지는 비어 있다
+  deletedAt   DateTime? // 휴지통에 넣은 때(30일 뒤 완전히 지움). null이면 보통 학습지
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

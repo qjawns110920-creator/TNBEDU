@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import WorksheetTable from "@/components/worksheets/WorksheetTable";
+import type { WorksheetListRow } from "@/lib/worksheet-list";
 
 interface Tag {
   id: string;
@@ -9,14 +11,7 @@ interface Tag {
   kind: string;
   subject: string;
 }
-interface WorksheetRow {
-  id: string;
-  title: string;
-  grade: string | null;
-  fileUrl: string | null;
-  isPlacement: boolean;
-  _count: { items: number };
-}
+type WorksheetRow = WorksheetListRow;
 interface ClassRow {
   id: string;
   name: string;
@@ -286,28 +281,10 @@ export default function WorksheetsPage() {
     }
   }
 
-  async function remove(ws: WorksheetRow) {
-    if (!confirm("이 문제지를 삭제할까요?")) return;
-    const res = await fetch(`/api/worksheets/${ws.id}`, { method: "DELETE" });
-    if (res.ok) await load();
-    else alert((await res.json().catch(() => ({}))).error || "삭제 실패");
-  }
-
-  // 입학테스트용 표시: 켜면 입학테스트 화면에서 이 학습지로 응시를 시작할 수 있다
-  async function togglePlacement(ws: WorksheetRow) {
-    const res = await fetch(`/api/worksheets/${ws.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isPlacement: !ws.isPlacement }),
-    });
-    if (res.ok) await load();
-    else alert((await res.json().catch(() => ({}))).error || "바꾸지 못했어요");
-  }
-
   const unitTags = mathTags.filter((t) => t.kind === "단원" || t.kind === "영역");
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-wrap items-start gap-3">
         <div className="mr-auto">
           <h2 className="text-2xl font-bold text-gray-900">학습지</h2>
@@ -324,62 +301,7 @@ export default function WorksheetsPage() {
       </div>
 
       {/* 목록 */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div className="p-4 border-b border-gray-100 font-semibold text-gray-800">
-          만든 학습지 {loading ? "" : `(${worksheets.length})`}
-        </div>
-        {loading ? (
-          <div className="p-8 text-center text-gray-400">불러오는 중...</div>
-        ) : worksheets.length === 0 ? (
-          <div className="p-8 text-center text-gray-400">아직 학습지가 없어요. &quot;+ 학습지 만들기&quot;로 시작하세요.</div>
-        ) : (
-          <ul className="divide-y divide-gray-100">
-            {worksheets.map((ws) => (
-              <li key={ws.id} className="p-4 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-medium text-gray-800 truncate">
-                    {ws.isPlacement && (
-                      <span className="mr-1.5 text-xs px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 align-middle">입학테스트용</span>
-                    )}
-                    {ws.title}
-                  </p>
-                  <p className="text-xs text-gray-400">
-                    {ws.grade} · {ws._count.items}문항
-                    {ws.fileUrl ? " · 파일 링크 있음" : " · 파일 없음"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    href={`/worksheets/${ws.id}/print`}
-                    className="text-sm px-3 py-1.5 border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    인쇄
-                  </Link>
-                  <button
-                    onClick={() => openAssign(ws)}
-                    className="text-sm px-3 py-1.5 bg-[#245B3E] text-white rounded-lg"
-                  >
-                    숙제로 내기
-                  </button>
-                  <button
-                    onClick={() => togglePlacement(ws)}
-                    className="text-xs text-indigo-600 hover:text-indigo-800"
-                    title="입학테스트 화면에서 이 학습지로 응시를 시작할 수 있게 합니다"
-                  >
-                    {ws.isPlacement ? "입학테스트 해제" : "입학테스트용으로"}
-                  </button>
-                  <button
-                    onClick={() => remove(ws)}
-                    className="text-xs text-red-400 hover:text-red-600"
-                  >
-                    삭제
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <WorksheetTable rows={worksheets} loading={loading} onAssign={(r) => openAssign(r)} onChanged={() => load()} />
 
       {/* 생성 폼 */}
       <details className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 space-y-4">

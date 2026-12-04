@@ -4,6 +4,7 @@
 // 저장하면 바로 인쇄하거나 반에 숙제로 낼 수 있다.
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { WORKSHEET_CATEGORIES } from "@/lib/worksheet-summary";
 import { useSearchParams } from "next/navigation";
 import {
   DndContext,
@@ -82,6 +83,7 @@ function Composer() {
 
   const [title, setTitle] = useState("수학 학습지");
   const [grade, setGrade] = useState("");
+  const [category, setCategory] = useState(""); // 분류(내신대비 등), 비우면 분류 없음
   const [rows, setRows] = useState<Row[]>([]);
   const [restored, setRestored] = useState(false);
   const [msg, setMsg] = useState("");
@@ -103,10 +105,11 @@ function Composer() {
           }
         }
       } else {
-        const draft = readLocal<{ title: string; grade: string; rows: Row[] } | null>(DRAFT_KEY, null);
+        const draft = readLocal<{ title: string; grade: string; category?: string; rows: Row[] } | null>(DRAFT_KEY, null);
         if (draft && Array.isArray(draft.rows) && draft.rows.length > 0 && !cancelled) {
           setTitle(draft.title);
           setGrade(draft.grade);
+          setCategory(draft.category ?? "");
           setRows(draft.rows);
           setMsg(`만들던 학습지(${draft.rows.length}문제)를 이어서 보여 드려요.`);
         }
@@ -121,8 +124,8 @@ function Composer() {
   // 만드는 중인 학습지를 이 컴퓨터에 임시 저장(창을 닫아도 이어서)
   useEffect(() => {
     if (!restored || saved) return;
-    writeLocal(DRAFT_KEY, rows.length ? { title, grade, rows } : null);
-  }, [restored, saved, title, grade, rows]);
+    writeLocal(DRAFT_KEY, rows.length ? { title, grade, category, rows } : null);
+  }, [restored, saved, title, grade, category, rows]);
 
   const inSheet = useMemo(() => new Set(rows.map((r) => r.problem.id)), [rows]);
   const totalPoints = rows.reduce((s, r) => s + (Number(r.points) || 0), 0);
@@ -172,6 +175,7 @@ function Composer() {
         body: JSON.stringify({
           title: title.trim(),
           grade: grade || undefined,
+          category: category || undefined,
           items: rows.map((r) => ({ mathProblemId: r.problem.id, answer: r.answer.trim(), points: Number(r.points) || 1 })),
         }),
       });
@@ -220,7 +224,7 @@ function Composer() {
 
         {/* 오른쪽: 학습지 */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 space-y-3 min-w-0 lg:sticky lg:top-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             <input
               id="ws-title"
               aria-label="학습지 제목"
@@ -240,6 +244,17 @@ function Composer() {
               <option value="">학년 없음</option>
               {GRADES.map((g) => (
                 <option key={g}>{g}</option>
+              ))}
+            </select>
+            <select
+              aria-label="분류"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="border border-gray-300 rounded-lg px-2 py-2 text-sm"
+            >
+              <option value="">분류 없음</option>
+              {WORKSHEET_CATEGORIES.map((c) => (
+                <option key={c}>{c}</option>
               ))}
             </select>
           </div>

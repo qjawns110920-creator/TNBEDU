@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
 import { detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
+import { isCategory } from "@/lib/worksheet-summary";
 
 // 수학 문제은행에서 고른 문제로 학습지(Worksheet) 만들기.
-// body: { title, grade?, items: [{ mathProblemId, answer, points? }] } — 순서대로 1번부터. points 없으면 1점.
+// body: { title, grade?, category?, items: [{ mathProblemId, answer, points? }] } — 순서대로 1번부터. points 없으면 1점.
 // 만든 학습지는 기존 반·개인 배정과 자동 채점(정답키)을 그대로 쓴다.
 export async function POST(request: NextRequest) {
   const staff = await requireStaff();
@@ -13,6 +14,7 @@ export async function POST(request: NextRequest) {
   const body = (await request.json().catch(() => null)) as {
     title?: string;
     grade?: string;
+    category?: string;
     items?: { mathProblemId?: string; answer?: string; points?: number }[];
   } | null;
   const title = body?.title?.trim();
@@ -42,6 +44,8 @@ export async function POST(request: NextRequest) {
       subject: "math",
       title,
       grade: body?.grade?.trim() || null,
+      category: isCategory(body?.category) ? body!.category : null,
+      createdById: staff.sub,
       source: sources.length === 1 ? sources[0] : sources.length > 1 ? "문제은행(여러 출처)" : "문제은행",
       itemCount: items.length,
       items: {

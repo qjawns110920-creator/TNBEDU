@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
+import { isCategory } from "@/lib/worksheet-summary";
 
 export async function GET(
   _request: NextRequest,
@@ -25,14 +26,21 @@ export async function GET(
   return NextResponse.json({ worksheet });
 }
 
-// 입학테스트용 표시 켜기·끄기. body: { isPlacement: boolean }
+// 입학테스트용 표시·분류 바꾸기. body: { isPlacement?: boolean, category?: 분류 | null }
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
   const { id } = await params;
   const body = await request.json().catch(() => ({}));
-  if (typeof body.isPlacement !== "boolean") return NextResponse.json({ error: "바꿀 내용이 없습니다" }, { status: 400 });
-  const worksheet = await prisma.worksheet.update({ where: { id }, data: { isPlacement: body.isPlacement } });
+  const data: { isPlacement?: boolean; category?: string | null } = {};
+  if (typeof body.isPlacement === "boolean") data.isPlacement = body.isPlacement;
+  if (body.category === null || body.category === "") data.category = null;
+  else if (body.category !== undefined) {
+    if (!isCategory(body.category)) return NextResponse.json({ error: "정해진 분류가 아니에요" }, { status: 400 });
+    data.category = body.category;
+  }
+  if (Object.keys(data).length === 0) return NextResponse.json({ error: "바꿀 내용이 없습니다" }, { status: 400 });
+  const worksheet = await prisma.worksheet.update({ where: { id }, data });
   return NextResponse.json({ worksheet });
 }
 

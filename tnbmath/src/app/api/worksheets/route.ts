@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
+import { loadWorksheetList } from "@/lib/worksheet-list";
+import { isCategory } from "@/lib/worksheet-summary";
 
 interface ItemInput {
   number: number;
@@ -10,15 +12,12 @@ interface ItemInput {
   tagIds?: string[];
 }
 
-export async function GET() {
+// 학습지 목록(요약 줄·만든 사람 포함). ?trash=1 이면 휴지통
+export async function GET(request: NextRequest) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
-
-  const worksheets = await prisma.worksheet.findMany({
-    include: { _count: { select: { items: true } } },
-    orderBy: { createdAt: "desc" },
-  });
-  return NextResponse.json({ worksheets });
+  const trash = new URL(request.url).searchParams.get("trash") === "1";
+  return NextResponse.json({ worksheets: await loadWorksheetList({ trash }) });
 }
 
 // 문제지 생성: 파일 URL + 문항별 정답키(+태그)
@@ -51,6 +50,8 @@ export async function POST(request: NextRequest) {
       source: body.source?.trim() || null,
       grade: body.grade?.trim() || null,
       fileUrl: body.fileUrl?.trim() || null,
+      category: isCategory(body.category) ? body.category : null,
+      createdById: staff.sub,
       itemCount: items.length,
       items: {
         create: items.map((it) => ({
