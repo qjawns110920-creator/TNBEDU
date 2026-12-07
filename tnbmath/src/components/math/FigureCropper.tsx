@@ -4,16 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import { autoFitRect, cropImageRect } from "@/lib/figure-autofit";
 
 // 원본 문제 이미지 위에서 드래그로 그림 영역을 골라 다시 자르기(또는 새로 넣기)
+// imageSrc: 문제 원본 이미지 주소, onSave: 잘라 낸 그림을 저장(은행 문제는 API, 확인 목록은 저장 전 문제에 넣기)
+export type CroppedFigure = NonNullable<ReturnType<typeof cropImageRect>>;
+
 export default function FigureCropper({
-  problemId,
-  cropImageId,
+  imageSrc,
+  onSave,
   onClose,
-  onSaved,
 }: {
-  problemId: string;
-  cropImageId: string;
+  imageSrc: string;
+  onSave: (figure: CroppedFigure) => Promise<void>;
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const imgRef = useRef<HTMLImageElement>(null);
   const [rect, setRect] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -60,13 +61,7 @@ export default function FigureCropper({
     setSaving(true);
     setError("");
     try {
-      const res = await fetch(`/api/math-problems/${problemId}/images`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ figure }),
-      });
-      if (!res.ok) throw new Error((await res.json()).error || "저장 실패");
-      onSaved();
+      await onSave(figure);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "오류가 발생했어요.");
@@ -103,7 +98,7 @@ export default function FigureCropper({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             ref={imgRef}
-            src={`/api/math-images/${cropImageId}`}
+            src={imageSrc}
             alt="원본 문제"
             draggable={false}
             onLoad={() => autoFit(true)}

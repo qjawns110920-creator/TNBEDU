@@ -1,7 +1,7 @@
 // 브라우저 전용: 이미 저장된 문제 이미지(원본)에서 그림 위치를 자동으로 찾고, 그 영역을 JPEG로 잘라 낸다.
 // '그림 다시 자르기' 창의 자동 맞추기와 '그림 일괄 점검'이 같이 쓴다(AI 호출 없음, figure-trim.ts의 픽셀 계산).
 
-import { figureBounds, figureRows, inkRows, trimOptionsForPage, trimOptionsFromText, type InkRows } from "./figure-trim";
+import { figureRows, inkRows, locateFigure, trimOptionsForPage, trimOptionsFromText, type InkRows } from "./figure-trim";
 
 // 이미지 안 비율(0~1)
 export interface FitRect {
@@ -11,7 +11,7 @@ export interface FitRect {
   y1: number;
 }
 
-function pixels(img: HTMLImageElement): { ink: InkRows; w: number; h: number } {
+function pixels(img: HTMLImageElement): { data: Uint8ClampedArray; ink: InkRows; w: number; h: number } {
   const c = document.createElement("canvas");
   c.width = img.naturalWidth;
   c.height = img.naturalHeight;
@@ -20,7 +20,7 @@ function pixels(img: HTMLImageElement): { ink: InkRows; w: number; h: number } {
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(img, 0, 0);
   const px = ctx.getImageData(0, 0, c.width, c.height);
-  return { ink: inkRows(px.data, px.width, px.height), w: c.width, h: c.height };
+  return { data: px.data, ink: inkRows(px.data, px.width, px.height), w: c.width, h: c.height };
 }
 
 const optionsFor = (ink: InkRows, w: number) => trimOptionsFromText(ink) ?? trimOptionsForPage(w * 3);
@@ -28,10 +28,11 @@ const optionsFor = (ink: InkRows, w: number) => trimOptionsFromText(ink) ?? trim
 // 문제 원본 이미지에서 그림(그래프·도형) 네모를 찾는다. 위아래로 뗄 글 줄이 없으면(그림을 구분 못 함) null
 export function autoFitRect(img: HTMLImageElement): FitRect | null {
   if (!img.naturalWidth) return null;
-  const { ink, w, h } = pixels(img);
-  const b = figureBounds(ink, optionsFor(ink, w));
-  if (b.top === 0 && b.bottom === h) return null;
-  return { x0: b.left / w, y0: b.top / h, x1: b.right / w, y1: b.bottom / h };
+  const { data, ink, w, h } = pixels(img);
+  // 이미지 전체를 "AI 위치"로 주면 가장 큰 그림 덩어리를 찾아 위아래·양옆을 그림에 딱 맞춘다(업로드와 같은 방법)
+  const { box } = locateFigure(data, w, h, optionsFor(ink, w), { top: 0, bottom: h, left: 0, right: w });
+  if (!box) return null;
+  return { x0: box.left / w, y0: box.top / h, x1: box.right / w, y1: box.bottom / h };
 }
 
 // 지금 저장된 그림 이미지 상태: 비었나, 위아래에 글 줄이 섞였나

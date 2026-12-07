@@ -14,7 +14,8 @@ import FigureBulkCheck from "@/components/math/FigureBulkCheck";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
 import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/math/FigureRedrawPanel";
 import MathTypePicker from "@/components/math/MathTypePicker";
-import { cropToJpeg, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
+import { cropToJpeg, figureToJpeg, locateFigureOnPage, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
+import { FIGURE_ISSUE_TEXT, type FigureIssue } from "@/lib/figure-trim";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
 import { DIFFICULTIES, difficultyLabelOf } from "@/lib/difficulty";
 
@@ -79,6 +80,7 @@ interface Draft {
   difficulty: string | null;
   crop: EncodedImage | null;
   figure: EncodedImage | null;
+  figureIssues?: FigureIssue[]; // 그림 자동 자르기가 애매한 이유(있으면 '그림 확인 필요' 표시)
   redraw?: DraftRedraw;
   checked: boolean;
   duplicate?: { id: string; label: string; similarity: number } | null; // 이미 은행에 있는 같은 문제
@@ -207,6 +209,7 @@ export default function MathBankPage() {
   const [variantOpen, setVariantOpen] = useState<Record<string, boolean>>({});
   const [cropping, setCropping] = useState<MathProblem | null>(null);
   const [bulkCheck, setBulkCheck] = useState(false);
+  const [draftCropping, setDraftCropping] = useState<string | null>(null); // 저장 전 그림 다시 자르기(확인 목록 key)
   const [editing, setEditing] = useState<MathProblem | null>(null);
   // 저장된 문제의 그림 다시 그리기 진행 상태
   const [bankRedraw, setBankRedraw] = useState<Record<string, { status: RedrawStatus; error: string | null }>>({});
@@ -315,23 +318,31 @@ export default function MathBankPage() {
           if (!res.ok) throw new Error(r.error || "인식 실패");
           printed.push(...((r.answers ?? []) as PrintedAnswer[]));
           const list = (r.problems ?? []) as ExtractedProblem[];
-          const found0: Draft[] = list.map((p, i) => ({
-            key: `${Date.now()}-${page}-${i}`,
-            ...meta,
-            page,
-            number: p.number ?? null,
-            problemLatex: p.problemLatex,
-            solution: p.solution ?? null,
-            unit: p.unit ?? null,
-            difficulty: p.difficulty ?? null,
-            crop: p.box ? cropToJpeg(canvas, p.box) : null,
-            // 그림 좌표는 몇 % 빗나갈 수 있음: 여유가 작으면 그림이 잘리고 크면 주변 글자가 들어온다 → 2%로 절충하고
-            // 그래프 본체만 남기고 위·아래 문제 글·선지 줄은 픽셀로 찾아 뗀다(figure-trim.ts). 그림 위치가 위아래로
-            // 빗나가 그림 일부만 잡혔으면 문제 전체 위치(p.box) 안에서 그림 본체를 통째로 찾아 넓힌다,
-            // 어긋나면 저장 후 목록의 "그림 다시 자르기"로 바로잡는다
-            figure: p.figureBox ? cropToJpeg(canvas, p.figureBox, 0.02, 1200, true, p.box) : null,
-            checked: true,
-          }));
+          // 그림: 문제 영역에서 픽셀로 그림 덩어리를 직접 찾고(AI 그림 위치는 어느 덩어리인지 고르는 참고만),
+          // PDF면 그 영역만 3배 해상도로 다시 그려 선명하게 저장한다(page-images.ts).
+          // 자동 결과가 애매하면 figureIssues를 달아 확인 목록에 '그림 확인 필요'로 보여 준다.
+          const found0: Draft[] = [];
+          for (let i = 0; i < list.length; i++) {
+            const p = list[i];
+            const loc = locateFigureOnPage(canvas, p.box, p.figureBox);
+            let figure: EncodedImage | null = null;
+            if (loc.region) figure = await figureToJpeg(doc, page, canvas, loc.region);
+            else if (p.figureBox) figure = cropToJpeg(canvas, p.figureBox, 0.02, 1200, true, p.box); // 못 찾으면 예전 방식
+            found0.push({
+              key: `${Date.now()}-${page}-${i}`,
+              ...meta,
+              page,
+              number: p.number ?? null,
+              problemLatex: p.problemLatex,
+              solution: p.solution ?? null,
+              unit: p.unit ?? null,
+              difficulty: p.difficulty ?? null,
+              crop: p.box ? cropToJpeg(canvas, p.box) : null,
+              figure,
+              figureIssues: loc.issues,
+              checked: true,
+            });
+          }
           // 이미 은행에 있는 문제는 경고를 달고 처음부터 고르지 않은 상태로 둔다
           const dups = await findDuplicates(meta.source, found0);
           const drafts = found0.map((d) => (dups[d.key] ? { ...d, duplicate: dups[d.key], checked: false } : d));
@@ -759,6 +770,29 @@ export default function MathBankPage() {
                       이미 있는 문제: {d.duplicate.label}
                     </span>
                   )}
+                  {d.figureIssues && d.figureIssues.length > 0 && (
+                    <span
+                      className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
+                      title="그림을 자동으로 자른 결과가 애매해요. 원본과 비교해 보고 필요하면 '그림 다시 자르기'로 고치세요."
+                    >
+                      그림 확인 필요: {d.figureIssues.map((i) => FIGURE_ISSUE_TEXT[i]).join(", ")}
+                    </span>
+                  )}
+                  {d.crop && (
+                    <button onClick={() => setDraftCropping(d.key)} className="text-gray-500 hover:text-gray-800">
+                      {d.figure ? "그림 다시 자르기" : "그림 넣기"}
+                    </button>
+                  )}
+                  {d.figure && (
+                    <button
+                      onClick={() =>
+                        setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, figure: null, redraw: undefined, figureIssues: [] } : x)))
+                      }
+                      className="text-gray-500 hover:text-gray-800"
+                    >
+                      그림 빼기
+                    </button>
+                  )}
                   {d.crop && (
                     <button
                       onClick={() => setDraftOriginal((s) => ({ ...s, [d.key]: !s[d.key] }))}
@@ -1026,14 +1060,36 @@ export default function MathBankPage() {
         <MathProblemEditor problem={editing} units={facets.units} onClose={() => setEditing(null)} onSaved={load} />
       )}
 
+      {draftCropping &&
+        (() => {
+          const d = drafts.find((x) => x.key === draftCropping);
+          if (!d?.crop) return null;
+          return (
+            <FigureCropper
+              imageSrc={`data:${d.crop.mime};base64,${d.crop.base64}`}
+              onSave={async (figure) =>
+                setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, figure, redraw: undefined, figureIssues: [] } : x)))
+              }
+              onClose={() => setDraftCropping(null)}
+            />
+          );
+        })()}
+
       {bulkCheck && <FigureBulkCheck onClose={() => setBulkCheck(false)} onSaved={load} />}
 
       {cropping?.cropImageId && (
         <FigureCropper
-          problemId={cropping.id}
-          cropImageId={cropping.cropImageId}
+          imageSrc={`/api/math-images/${cropping.cropImageId}`}
+          onSave={async (figure) => {
+            const res = await fetch(`/api/math-problems/${cropping.id}/images`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ figure }),
+            });
+            if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "저장 실패");
+            load();
+          }}
           onClose={() => setCropping(null)}
-          onSaved={load}
         />
       )}
     </div>

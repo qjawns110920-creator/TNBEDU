@@ -183,3 +183,110 @@ export function inkRows(data: Uint8ClampedArray, width: number, h: number, dark 
   }
   return { count, left, right, width };
 }
+
+// ───────────────────────── 픽셀 우선 그림 찾기 ─────────────────────────
+// 문제 영역 전체(px)에서 그림 덩어리를 픽셀로 직접 찾는다. AI가 짚은 그림 위치(hint)는 "어느 덩어리인지" 고르는
+// 참고로만 쓰고, 덩어리는 통째로 잡는다(AI 위치가 빗나가도 잘리지 않게). 애매하면 이유(issues)를 붙인다.
+
+export type FigureIssue =
+  | "not_found" // AI는 그림이 있다는데 픽셀로 그림 덩어리를 못 찾음
+  | "moved" // AI 위치와 많이 달라 자동으로 고침
+  | "edge" // 문제 영역 끝에 닿음(그림이 더 이어질 수 있음)
+  | "ai_missed"; // AI는 그림 없다는데 그림처럼 보이는 큰 덩어리가 있음
+
+export const FIGURE_ISSUE_TEXT: Record<FigureIssue, string> = {
+  not_found: "그림을 자동으로 못 찾음",
+  moved: "AI가 짚은 위치와 달라 자동으로 고침",
+  edge: "그림이 문제 영역 끝에 닿음(잘렸을 수 있음)",
+  ai_missed: "그림이 있는 것 같아요(AI가 놓침)",
+};
+
+export interface PxBox {
+  top: number;
+  bottom: number; // 미포함
+  left: number;
+  right: number; // 미포함
+}
+
+// [top,bottom) 줄 안에서 세로 잉크가 있는 가로 구간들(빈 세로줄이 gap 이상이면 나눔)
+function colSegments(data: Uint8ClampedArray, width: number, top: number, bottom: number, gap: number, dark = 170) {
+  const has: boolean[] = new Array(width).fill(false);
+  for (let y = top; y < bottom; y++) {
+    const row = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      if (has[x]) continue;
+      const i = row + x * 4;
+      if ((data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10 < dark) has[x] = true;
+    }
+  }
+  const segs: [number, number][] = [];
+  let start = -1;
+  let blank = 0;
+  for (let x = 0; x < width; x++) {
+    if (has[x]) {
+      if (start < 0 || blank >= gap) segs.push([x, x]);
+      segs[segs.length - 1][1] = x;
+      start = x;
+      blank = 0;
+    } else blank++;
+  }
+  return segs;
+}
+
+export function locateFigure(
+  data: Uint8ClampedArray,
+  width: number,
+  h: number,
+  o: TrimOptions,
+  hint: PxBox | null
+): { box: PxBox | null; issues: FigureIssue[] } {
+  const ink = inkRows(data, width, h);
+  const all = segments(ink, o.minGap);
+  const tall = (s: Seg, k = 1) => height(s) > o.lineMaxH * k;
+  let core = -1;
+  const issues: FigureIssue[] = [];
+  if (hint) {
+    // AI 위치와 겹치는 것 중 가장 큰 덩어리, 없으면 가장 가까운 큰 덩어리
+    all.forEach((s, i) => {
+      if (!tall(s) || s.bottom < hint.top || s.top >= hint.bottom) return;
+      if (core < 0 || height(s) > height(all[core])) core = i;
+    });
+    if (core < 0) {
+      let best = Infinity;
+      all.forEach((s, i) => {
+        if (!tall(s)) return;
+        const d = s.top >= hint.bottom ? s.top - hint.bottom : hint.top - s.bottom;
+        if (d < best) {
+          best = d;
+          core = i;
+        }
+      });
+      if (core >= 0) issues.push("moved");
+    }
+    if (core < 0) return { box: null, issues: ["not_found"] };
+  } else {
+    // AI는 그림이 없다고 함: 아주 큰 덩어리(글 줄 여러 개 높이)가 있으면 알려만 준다
+    all.forEach((s, i) => {
+      if (tall(s, 1.8) && (core < 0 || height(s) > height(all[core]))) core = i;
+    });
+    return { box: null, issues: core >= 0 ? ["ai_missed"] : [] };
+  }
+
+  const [a, b] = grow(all, core, o, ink.width);
+  const pad = Math.max(2, Math.round(o.minGap / 2));
+  const top = Math.max(0, all[a].top - pad);
+  const bottom = Math.min(h, all[b].bottom + 1 + pad);
+
+  // 가로: 그림 줄 안의 잉크 구간 중 AI 위치와 겹치는 구간만(옆에 붙은 문제 글 기둥은 뺀다). 구간은 통째로.
+  const cols = colSegments(data, width, top, bottom, Math.max(8, Math.round(o.attachGap * 1.5)));
+  let picked = cols.filter(([l, r]) => r >= hint.left && l < hint.right);
+  if (!picked.length) picked = cols;
+  const left = Math.max(0, Math.min(...picked.map((c) => c[0])) - pad * 2);
+  const right = Math.min(width, Math.max(...picked.map((c) => c[1])) + 1 + pad * 2);
+
+  // AI 위치와 세로로 절반 넘게 어긋나면 "자동으로 고침" 표시
+  const overlap = Math.max(0, Math.min(bottom, hint.bottom) - Math.max(top, hint.top));
+  if (!issues.includes("moved") && overlap < (bottom - top) * 0.5) issues.push("moved");
+  if (all[a].top <= 1 || all[b].bottom >= h - 2) issues.push("edge");
+  return { box: { top, bottom, left, right }, issues };
+}
