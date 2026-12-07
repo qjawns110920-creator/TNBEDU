@@ -2,6 +2,8 @@
 
 import { useEffect, useState, use } from "react";
 import ReportDownload from "@/components/reports/ReportDownload";
+import MathText from "@/components/MathText";
+import { answerDisplay } from "@/lib/math-preview";
 
 interface AreaStat {
   name: string;
@@ -438,8 +440,13 @@ export default function StudentDetailPage({
                                 {it.label}
                                 {!it.writing && (
                                   <span className="text-xs text-gray-400 ml-2">
-                                    내 답 {it.selected || "미응답"}
-                                    {it.correct && ` · 정답 ${it.correct}`}
+                                    내 답 {it.selected ? <MathText text={answerDisplay(it.selected)} /> : "미응답"}
+                                    {it.correct && (
+                                      <>
+                                        {" · 정답 "}
+                                        <MathText text={it.correct} />
+                                      </>
+                                    )}
                                   </span>
                                 )}
                               </span>

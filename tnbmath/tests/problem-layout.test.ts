@@ -67,7 +67,8 @@ describe("문제 본문 배치(<보기> 상자)", () => {
 
   it("수식 밖 명령: 꾸밈은 글자만, 기호는 글자로, 범위 물결표는 그대로", () => {
     expect(layoutProblemText("\\textbf{굵게} \\underline{밑줄} 3~5쪽, 명제 p \\to q")).toEqual([
-      { kind: "text", text: "굵게 밑줄 3~5쪽, 명제 p →q" },
+      // 수식 기호가 있는 덩어리는 이제 수식으로 감싼다(예전에는 기호만 글자로 바꿨음)
+      { kind: "text", text: "굵게 밑줄 3~5쪽, 명제 $p \\to q$" },
     ]);
   });
 

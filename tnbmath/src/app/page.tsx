@@ -3,8 +3,18 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import TodayPanel from "@/components/TodayPanel";
 import { difficultyLabelOf } from "@/lib/difficulty";
+import MathText from "@/components/MathText";
 
 export const dynamic = "force-dynamic";
+
+// 목록 한 줄 요약: 첫 줄 60자까지 자르되, 수식($…$) 중간에서 잘리면 그 수식 앞에서 자른다
+function shortLatex(t: string): string {
+  const line = t.split("\n")[0];
+  if (line.length <= 60) return line;
+  let cut = line.slice(0, 60);
+  if ((cut.match(/\$/g) ?? []).length % 2) cut = cut.slice(0, cut.lastIndexOf("$"));
+  return `${cut.trimEnd()}…`;
+}
 
 // 담당자 대시보드: 내 담당반별 미제출·미시청 요약
 async function TeacherSummary({ teacherId }: { teacherId: string }) {
@@ -214,7 +224,7 @@ export default async function Dashboard() {
                     </span>
                   )}
                   <span className="text-sm font-medium text-gray-700 truncate">
-                    {[p.source, p.unit].filter(Boolean).join(" · ") || p.problemLatex.slice(0, 60)}
+                    {[p.source, p.unit].filter(Boolean).join(" · ") || <MathText text={shortLatex(p.problemLatex)} />}
                   </span>
                 </div>
                 <span className="text-xs text-gray-400 shrink-0">

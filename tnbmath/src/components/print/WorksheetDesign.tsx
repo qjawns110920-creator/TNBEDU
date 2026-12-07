@@ -222,20 +222,47 @@ function chunk<T>(arr: T[], n: number): T[][] {
   return out;
 }
 
+// 칸에 들어가지 않는 긴 정답(조건식·여러 줄 수식 등)은 칸에 "※ 아래"만 적고 표 밑에 따로 적는다
+export function isLongAnswer(answer: string): boolean {
+  return /\\begin\{/.test(answer) || answer.replace(/\s+/g, "").length > 18;
+}
+
+function AnswerCell({ answer }: { answer: string }) {
+  return isLongAnswer(answer) ? <span className="pd-qa-more">※ 아래</span> : <MathText text={answer} />;
+}
+
+function LongAnswers({ items }: { items: SheetItem[] }) {
+  const long = items.filter((it) => isLongAnswer(it.answer));
+  if (!long.length) return null;
+  return (
+    <div className="pd-qa-long">
+      {long.map((it) => (
+        <div key={it.number}>
+          <b>{it.number}번</b>
+          <MathText text={it.answer} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // 빠른답지: D·J는 10문항씩 표, O는 둥근 칸
 export function AnswerGrid({ design, items }: { design: DesignId; items: SheetItem[] }) {
   if (design === "O")
     return (
-      <div className="pd-qa-grid">
-        {items.map((it) => (
-          <div key={it.number}>
-            <i>{it.number}</i>
-            <span className="min-w-0">
-              <MathText text={it.answer} />
-            </span>
-          </div>
-        ))}
-      </div>
+      <>
+        <div className="pd-qa-grid">
+          {items.map((it) => (
+            <div key={it.number}>
+              <i>{it.number}</i>
+              <span className="min-w-0">
+                <AnswerCell answer={it.answer} />
+              </span>
+            </div>
+          ))}
+        </div>
+        <LongAnswers items={items} />
+      </>
     );
   return (
     <>
@@ -255,7 +282,7 @@ export function AnswerGrid({ design, items }: { design: DesignId; items: SheetIt
             <tr>
               {row.map((it) => (
                 <td key={it.number}>
-                  <MathText text={it.answer} />
+                  <AnswerCell answer={it.answer} />
                 </td>
               ))}
               {Array.from({ length: 10 - row.length }, (_, k) => (
@@ -265,6 +292,7 @@ export function AnswerGrid({ design, items }: { design: DesignId; items: SheetIt
           </tbody>
         </table>
       ))}
+      <LongAnswers items={items} />
     </>
   );
 }
