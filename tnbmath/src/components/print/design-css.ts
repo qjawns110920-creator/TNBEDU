@@ -79,4 +79,8 @@ export const DESIGN_CSS = `
 .pd table.pd-qa{width:100%;border-collapse:collapse;font-size:10pt;text-align:center;margin-bottom:3.5mm;table-layout:fixed}
 .pd table.pd-qa th{font-weight:700;padding:1mm 0;font-size:9pt}
 .pd table.pd-qa td{border:.25mm solid #d5d5d5;padding:1.5mm .5mm;overflow-wrap:anywhere}
+.pd .pd-qa-more{font-size:8pt;color:#888;white-space:nowrap}
+.pd .pd-qa-long{margin-top:2mm;display:flex;flex-direction:column;gap:2.5mm;font-size:10pt}
+.pd .pd-qa-long div{display:flex;align-items:center;gap:3mm;break-inside:avoid}
+.pd .pd-qa-long b{color:var(--act);font-weight:900;white-space:nowrap;min-width:9mm}
 `;

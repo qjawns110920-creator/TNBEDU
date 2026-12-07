@@ -4,6 +4,7 @@
 // 학생이 앱에서 낸 답이 있으면 같이 보여 준다. '해설'을 누르면 문제와 해설이 펼쳐진다.
 import { useEffect, useRef, useState } from "react";
 import MathText from "@/components/MathText";
+import { answerDisplay } from "@/lib/math-preview";
 import ProblemCard, { type CardProblem } from "@/components/math/ProblemCard";
 import { gradeLabel, type Mark } from "@/lib/teacher-marks";
 
@@ -26,10 +27,6 @@ interface View {
   summary: { score: number; totalPoints: number; marked: number; itemCount: number; complete: boolean };
 }
 
-// 정답이 $ 없이 수식 코드(x^2+2x, \frac{1}{2})로 저장돼 있으면 수식으로 감싸 보여 준다
-function asMath(v: string): string {
-  return v.includes("$") || !/[\\^_{}]/.test(v) ? v : `$${v}$`;
-}
 
 export default function GradePanel({
   assignmentId,
@@ -148,11 +145,11 @@ export default function GradePanel({
                 <span className="w-10 shrink-0 text-sm text-gray-500">{it.number}번</span>
                 <div className="flex-1 min-w-0">
                   <div className="text-base">
-                    <MathText text={asMath(it.correct)} />
+                    <MathText text={it.correct} />
                   </div>
                   {it.selected.trim() && (
                     <div className={`text-xs mt-0.5 ${it.mark === "X" ? "text-rose-600" : "text-gray-500"}`}>
-                      학생 답: <MathText text={asMath(it.selected)} />
+                      학생 답: <MathText text={answerDisplay(it.selected)} />
                     </div>
                   )}
                   {it.review && it.mark === null && <div className="text-xs mt-0.5 text-amber-700">확인 필요</div>}

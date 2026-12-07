@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { difficultyLabelOf } from "@/lib/difficulty";
+import MathText from "@/components/MathText";
+import { answerDisplay } from "@/lib/math-preview";
 
 interface Item {
   id: string;
@@ -342,8 +344,8 @@ export default function PlacementDetailPage() {
           {reviewItems.map((it) => (
             <div key={it.id} className="flex flex-wrap items-center gap-3 text-sm">
               <span className="w-12 font-medium">{it.number}번</span>
-              <span>학생 답: <b>{it.selected}</b></span>
-              <span className="text-gray-600">정답: {it.answer}</span>
+              <span>학생 답: <b><MathText text={answerDisplay(it.selected ?? "")} /></b></span>
+              <span className="text-gray-600">정답: <MathText text={it.answer} /></span>
               <button onClick={() => review(it.id, "correct")} className="px-2 py-1 rounded border border-emerald-600 text-emerald-700 bg-white">맞음</button>
               <button onClick={() => review(it.id, "wrong")} className="px-2 py-1 rounded border border-red-400 text-red-600 bg-white">틀림</button>
             </div>
@@ -508,8 +510,8 @@ export default function PlacementDetailPage() {
                   <td className="p-2">{it.number}</td>
                   <td className="p-2 text-xs text-gray-600">{[it.unit, it.type].filter(Boolean).join(" · ") || "-"}</td>
                   <td className="p-2 text-center">{difficultyLabelOf(it.difficulty) || "-"}</td>
-                  <td className="p-2 text-center">{it.selected || <span className="text-gray-300">비움</span>}</td>
-                  <td className="p-2 text-center">{it.answer}</td>
+                  <td className="p-2 text-center">{it.selected ? <MathText text={answerDisplay(it.selected)} /> : <span className="text-gray-300">비움</span>}</td>
+                  <td className="p-2 text-center"><MathText text={it.answer} /></td>
                   <td className={`p-2 text-center font-bold ${it.needsReview ? "text-amber-600" : it.isCorrect ? "text-emerald-600" : "text-red-500"}`}>
                     {it.needsReview ? "확인" : it.isCorrect ? "O" : "X"}
                   </td>

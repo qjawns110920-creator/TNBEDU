@@ -745,7 +745,7 @@ export default function MathBankPage() {
                   </span>
                   {d.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.unit}</span>}
                   {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(d.difficulty)}</span>}
-                  {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 {d.answer} (정답지)</span>}
+                  {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 <MathText text={d.answer} /> (정답지)</span>}
                   {d.solution && <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">해설 있음</span>}
                   {d.duplicate && (
                     <span

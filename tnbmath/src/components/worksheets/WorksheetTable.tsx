@@ -326,7 +326,7 @@ function PreviewModal({ row, onClose, onAssign }: { row: WorksheetListRow; onClo
                   <img src={`/api/math-images/${it.figureImageId}`} alt={`${it.number}번 그림`} className="max-h-48" loading="lazy" />
                 )}
                 <p className="text-xs text-gray-400">
-                  정답 {it.answer} · {it.points}점
+                  정답 <MathText text={it.answer} /> · {it.points}점
                 </p>
               </div>
             </div>
