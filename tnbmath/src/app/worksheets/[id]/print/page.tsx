@@ -4,11 +4,15 @@
 // - 시험지형 2단: 문제가 왼쪽 단 → 오른쪽 단 → 다음 쪽으로 이어진다. 문제 높이를 재서 단·쪽 경계에서 잘리지 않게 배치.
 // - 학습지형: 한 쪽을 2칸·4칸으로 나눠 문제마다 풀이 공간을 준다.
 // 쪽 크기는 mm로 고정해, 어느 컴퓨터에서 "인쇄 / PDF로 저장"해도 같은 모양이 나온다.
+// 디자인(D 교재형·J 라인형·O 상자형)과 색(12가지)은 위에서 고르고 브라우저에 기억한다.
 import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import MathText from "@/components/MathText";
 import { stripFigurePlaceholder } from "@/lib/math-worksheet";
 import { packColumns, type PackResult } from "@/lib/print-layout";
+import { COLORS, DEFAULT_COLOR, DEFAULT_DESIGN, DESIGNS, colorOf, colorVars, isDesign, sheetUnit, type DesignId } from "@/lib/print-design";
+import { DESIGN_CSS } from "@/components/print/design-css";
+import { AnswerGrid, FirstHeader, Footer, NextHeader, ProblemHead, SolutionList, Thumb } from "@/components/print/WorksheetDesign";
 
 interface PrintItem {
   number: number;
@@ -17,6 +21,10 @@ interface PrintItem {
   problemLatex: string | null;
   figureImageId: string | null;
   solution: string | null;
+  typeName: string | null;
+  courseName: string | null;
+  unitNo: number | null;
+  unitName: string | null;
 }
 interface PrintData {
   worksheet: { id: string; title: string; grade: string | null; source: string | null };
@@ -30,19 +38,24 @@ type Spacing = "narrow" | "normal" | "wide";
 const LAYOUT_KEY = "worksheet-print-layout";
 const ACADEMY_KEY = "worksheet-print-academy";
 const SPACING_KEY = "worksheet-print-spacing";
+const DESIGN_KEY = "worksheet-print-design";
+const COLOR_KEY = "worksheet-print-color";
 const DEFAULT_ACADEMY = "T&BEDU 수학";
 
-// A4 세로(210×297mm), 여백 12mm → 쓰는 면 186×273mm
-const PAGE_W_MM = 186;
+// A4 세로(210×297mm). 위아래 여백 12mm는 프린터(@page)가, 좌우 12mm는 종이 안쪽 여백으로 →
+// 쓰는 면 186×273mm. 좌우 여백을 종이 안에 두는 까닭: D 교재형 견출지를 종이 오른쪽 끝에 붙이려고.
+const PAPER_W_MM = 210;
+const SIDE_MM = 12;
+const PAGE_W_MM = PAPER_W_MM - SIDE_MM * 2;
 const PAGE_H_MM = 297 - 24;
-// 학습지형 쪽 머리
-const HEADER_MM = 14;
-const GRID_H_MM = PAGE_H_MM - HEADER_MM;
-// 시험지형: 단 사이 8mm, 첫 쪽 머리말 30mm, 다음 쪽 머리 12mm
+// 머리말 높이(아래 여백 4mm 포함): 첫 쪽은 디자인마다, 다음 쪽은 같게. 꼬리말(쪽 번호) 8mm
+const FIRST_HEADER_MM: Record<DesignId, number> = { D: 35, J: 38, O: 35 };
+const NEXT_HEADER_MM = 13;
+const FOOTER_MM = 8;
+const HEADER_GAP_MM = 4;
+// 단 사이 8mm
 const COL_GAP_MM = 8;
 const COL_W_MM = (PAGE_W_MM - COL_GAP_MM) / 2;
-const EXAM_FIRST_HEADER_MM = 30;
-const EXAM_HEADER_MM = 12;
 const SPACING_MM: Record<Spacing, number> = { narrow: 8, normal: 25, wide: 50 };
 const SPACING_LABEL: Record<Spacing, string> = { narrow: "좁게", normal: "보통", wide: "넓게" };
 
@@ -67,26 +80,26 @@ function saveSetting(key: string, v: string) {
   }
 }
 
-// 문제 한 개(두 모양 공용)
+// 문제 한 개(모든 모양 공용). 높이 재기에도 같은 것을 써서, 디자인이 바뀌어도 배치가 맞는다.
 function ProblemBody({
   it,
+  design,
   showPoints,
   figureMaxH,
   onImageLoad,
 }: {
   it: PrintItem;
+  design: DesignId;
   showPoints: boolean;
   figureMaxH: string;
   onImageLoad?: () => void;
 }) {
-  return (
-    <div className="text-[10.5pt] leading-relaxed">
-      <div className="flex gap-1.5">
-        <span className="font-bold">{it.number}.</span>
-        <div className="flex-1 min-w-0">
-          <MathText text={it.figureImageId ? stripFigurePlaceholder(it.problemLatex!) : it.problemLatex!} />
-          {showPoints && <span className="ml-1 text-[9pt] text-gray-700">[{it.points}점]</span>}
-        </div>
+  const inner = (
+    <>
+      <ProblemHead design={design} n={it.number} typeName={it.typeName} />
+      <div>
+        <MathText text={it.figureImageId ? stripFigurePlaceholder(it.problemLatex!) : it.problemLatex!} />
+        {showPoints && <span className="pd-pt">[{it.points}점]</span>}
       </div>
       {it.figureImageId && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -98,8 +111,9 @@ function ProblemBody({
           style={{ maxWidth: "100%", maxHeight: figureMaxH }}
         />
       )}
-    </div>
+    </>
   );
+  return <div className="pd-q text-[10.5pt] leading-relaxed">{design === "O" ? <div className="pd-qbox">{inner}</div> : inner}</div>;
 }
 
 export default function WorksheetPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -109,6 +123,8 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
   const [layout, setLayout] = useState<Layout>("exam");
   const [spacing, setSpacing] = useState<Spacing>("normal");
   const [academy, setAcademy] = useState(DEFAULT_ACADEMY);
+  const [design, setDesign] = useState<DesignId>(DEFAULT_DESIGN);
+  const [color, setColor] = useState(DEFAULT_COLOR);
   const [withAnswers, setWithAnswers] = useState(true);
   const [withSolutions, setWithSolutions] = useState(true); // 기본: 문제 → 빠른답지 → 해설지를 한 PDF로
   const [overflow, setOverflow] = useState<number[]>([]);
@@ -134,6 +150,10 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
         if (sp === "narrow" || sp === "normal" || sp === "wide") setSpacing(sp);
         const a = readSetting(ACADEMY_KEY);
         if (a !== null) setAcademy(a);
+        const dz = readSetting(DESIGN_KEY);
+        if (isDesign(dz)) setDesign(dz);
+        const c = readSetting(COLOR_KEY);
+        if (c) setColor(colorOf(c).id);
         setData(d);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "오류"));
@@ -161,9 +181,9 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
     const pxPerMm = mm / 100;
     const heights = [...box.querySelectorAll<HTMLElement>("[data-measure]")].map((el) => el.getBoundingClientRect().height / pxPerMm);
     const gap = SPACING_MM[spacing];
-    const res = packColumns(heights, PAGE_H_MM - EXAM_HEADER_MM, gap, PAGE_H_MM - EXAM_FIRST_HEADER_MM);
+    const res = packColumns(heights, PAGE_H_MM - NEXT_HEADER_MM - FOOTER_MM, gap, PAGE_H_MM - FIRST_HEADER_MM[design] - FOOTER_MM);
     setPack(res);
-  }, [layout, data, spacing, measureTick, showPoints]);
+  }, [layout, data, spacing, measureTick, showPoints, design]);
 
   // 학습지형: 칸을 넘치는 문제 찾기(화면에서만 표시)
   const measureGrid = useCallback(() => {
@@ -179,7 +199,7 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
     if (layout === "exam") return;
     const raf = requestAnimationFrame(measureGrid);
     return () => cancelAnimationFrame(raf);
-  }, [data, layout, measureGrid]);
+  }, [data, layout, measureGrid, design]);
 
   function changeLayout(v: Layout) {
     setLayout(v);
@@ -192,6 +212,14 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
   function changeAcademy(v: string) {
     setAcademy(v);
     saveSetting(ACADEMY_KEY, v);
+  }
+  function changeDesign(v: DesignId) {
+    setDesign(v);
+    saveSetting(DESIGN_KEY, v);
+  }
+  function changeColor(v: string) {
+    setColor(v);
+    saveSetting(COLOR_KEY, v);
   }
 
   if (error) {
@@ -219,7 +247,24 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
 
   const ws = data.worksheet;
   const gridPages = layout === "exam" ? [] : chunk(printable, layout);
-  const cellH = layout === 4 ? GRID_H_MM / 2 : GRID_H_MM;
+  const firstH = FIRST_HEADER_MM[design];
+  const headerH = (pi: number) => (pi === 0 ? firstH : NEXT_HEADER_MM);
+  const bodyH = (pi: number) => PAGE_H_MM - headerH(pi) - FOOTER_MM;
+  const cellH = (pi: number) => (layout === 4 ? bodyH(pi) / 2 : bodyH(pi));
+  const unit = sheetUnit(printable, ws.grade);
+  const paper = `ws-page pd pd-${design} bg-white shadow-md`;
+  const paperStyle = { ...colorVars(color), width: `${PAPER_W_MM}mm`, padding: `0 ${SIDE_MM}mm`, boxSizing: "border-box" } as React.CSSProperties;
+  const pageHeader = (pi: number) =>
+    pi === 0 ? (
+      <div style={{ marginBottom: `${HEADER_GAP_MM}mm` }}>
+        <FirstHeader design={design} unit={unit} title={ws.title} academy={academy} totalPoints={totalPoints} heightMm={firstH - HEADER_GAP_MM} />
+      </div>
+    ) : (
+      <div style={{ marginBottom: `${HEADER_GAP_MM}mm` }}>
+        <NextHeader unit={unit} title={ws.title} academy={academy} page={pi + 1} total={totalPages} heightMm={NEXT_HEADER_MM - HEADER_GAP_MM} />
+      </div>
+    );
+  const sheetItems = printable.map((it) => ({ number: it.number, answer: it.answer, solution: it.solution, typeName: it.typeName }));
   const problemPages = layout === "exam" ? pack?.pages.length ?? 0 : gridPages.length;
   // 쪽 번호는 문제 쪽만 센다(정답지·해설지는 따로 나눠 줄 때가 많다)
   const totalPages = problemPages;
@@ -232,7 +277,9 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
   return (
     <div>
       <style>{`
-        @page { size: A4; margin: 12mm; }
+        @page { size: A4; margin: 12mm 0; }
+        .pd { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        ${DESIGN_CSS}
         @media print {
           .ws-page { box-shadow: none !important; margin: 0 !important; break-after: page; }
           .ws-page:last-child { break-after: auto; }
@@ -277,6 +324,29 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
             </>
           )}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-gray-500">디자인</span>
+          {DESIGNS.map((d) => (
+            <button key={d.id} onClick={() => changeDesign(d.id)} className={btn(design === d.id)} title={d.desc} data-testid={`design-${d.id}`}>
+              {d.name}
+            </button>
+          ))}
+          <span className="text-xs text-gray-500 ml-3">색</span>
+          {COLORS.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => changeColor(c.id)}
+              aria-label={c.name}
+              aria-pressed={color === c.id}
+              title={c.name}
+              data-testid={`color-${c.id}`}
+              className={`w-7 h-7 rounded-full grid place-items-center border-2 ${color === c.id ? "border-gray-900" : "border-transparent"}`}
+            >
+              <span className="w-5 h-5 rounded-full block" style={{ background: c.c }} />
+            </button>
+          ))}
+          <span className="text-xs text-gray-500">{colorOf(color).name}</span>
+        </div>
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <label className="flex items-center gap-1.5">
             학원 이름
@@ -316,10 +386,11 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
       {layout === "exam" && (
         <div aria-hidden className="print:hidden" style={{ position: "absolute", left: -10000, top: 0, visibility: "hidden" }}>
           <div ref={mmRef} style={{ height: "100mm", width: 1 }} />
-          <div ref={measureRef} style={{ width: `${COL_W_MM}mm` }}>
+          {/* 높이 재는 칸도 같은 디자인(.pd-X) 안에 둬야 번호·상자 높이까지 맞게 잰다 */}
+          <div ref={measureRef} className={`pd pd-${design}`} style={{ ...colorVars(color), width: `${COL_W_MM}mm` }}>
             {printable.map((it) => (
               <div key={it.number} data-measure style={{ display: "flow-root" }}>
-                <ProblemBody it={it} showPoints={showPoints} figureMaxH="70mm" onImageLoad={remeasure} />
+                <ProblemBody it={it} design={design} showPoints={showPoints} figureMaxH="70mm" onImageLoad={remeasure} />
               </div>
             ))}
           </div>
@@ -330,53 +401,15 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
         {/* 시험지형 2단 */}
         {layout === "exam" &&
           pack?.pages.map((pg, pi) => (
-            <section
-              key={pi}
-              className="ws-page bg-white shadow-md"
-              style={{ width: `${PAGE_W_MM}mm`, height: `${PAGE_H_MM}mm`, boxSizing: "content-box", overflow: "hidden" }}
-            >
-              {pi === 0 ? (
-                <header style={{ height: `${EXAM_FIRST_HEADER_MM - 4}mm`, marginBottom: "4mm" }} className="border-b-2 border-gray-900 flex flex-col justify-end">
-                  <div className="flex items-end justify-between">
-                    <div>
-                      <div className="text-xs text-gray-600">{academy}</div>
-                      <div className="text-lg font-bold leading-tight">
-                        {ws.title}
-                        {ws.grade && <span className="ml-2 text-sm font-normal text-gray-600">{ws.grade}</span>}
-                      </div>
-                    </div>
-                    <table className="text-xs border border-gray-700 mb-1">
-                      <tbody>
-                        <tr>
-                          <td className="border border-gray-700 px-2 py-1 bg-gray-50">이름</td>
-                          <td className="border border-gray-700 px-2 py-1 w-24" />
-                          <td className="border border-gray-700 px-2 py-1 bg-gray-50">점수</td>
-                          <td className="border border-gray-700 px-2 py-1 w-16 text-right text-gray-500">/ {totalPoints}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </header>
-              ) : (
-                <header
-                  style={{ height: `${EXAM_HEADER_MM - 3}mm`, marginBottom: "3mm" }}
-                  className="border-b border-gray-700 flex items-end justify-between text-xs text-gray-700"
-                >
-                  <span>
-                    {academy} · {ws.title}
-                  </span>
-                  <span>
-                    {pi + 1} / {totalPages}
-                  </span>
-                </header>
-              )}
+            <section key={pi} className={paper} style={{ ...paperStyle, height: `${PAGE_H_MM}mm`, overflow: "hidden" }}>
+              {pageHeader(pi)}
               <div
                 className="grid"
                 style={{
                   gridTemplateColumns: "1fr 1fr",
                   columnGap: `${COL_GAP_MM}mm`,
-                  height: `${PAGE_H_MM - (pi === 0 ? EXAM_FIRST_HEADER_MM : EXAM_HEADER_MM)}mm`,
-                  backgroundImage: "linear-gradient(#9ca3af, #9ca3af)",
+                  height: `${bodyH(pi)}mm`,
+                  backgroundImage: "linear-gradient(#d1d5db, #d1d5db)",
                   backgroundSize: "1px 100%",
                   backgroundPosition: "center",
                   backgroundRepeat: "no-repeat",
@@ -386,40 +419,23 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
                   <div key={ci} className="min-w-0">
                     {(pg.columns[ci] ?? []).map((idx, k) => (
                       <div key={idx} style={{ marginTop: k === 0 ? 0 : `${SPACING_MM[spacing]}mm`, display: "flow-root" }}>
-                        <ProblemBody it={printable[idx]} showPoints={showPoints} figureMaxH="70mm" />
+                        <ProblemBody it={printable[idx]} design={design} showPoints={showPoints} figureMaxH="70mm" />
                       </div>
                     ))}
                   </div>
                 ))}
               </div>
+              <Thumb design={design} unit={unit} />
+              <Footer academy={academy} title={ws.title} page={pi + 1} />
             </section>
           ))}
 
         {/* 학습지형 2칸·4칸 */}
         {layout !== "exam" &&
           gridPages.map((items, pi) => (
-            <section
-              key={pi}
-              className="ws-page bg-white shadow-md"
-              style={{ width: `${PAGE_W_MM}mm`, height: `${PAGE_H_MM}mm`, padding: 0, boxSizing: "content-box" }}
-            >
-              <header className="flex items-end justify-between border-b-2 border-gray-900" style={{ height: `${HEADER_MM - 3}mm`, marginBottom: "3mm" }}>
-                <div className="text-base font-bold">
-                  <span className="text-xs font-normal text-gray-600 mr-2">{academy}</span>
-                  {ws.title}
-                  {ws.grade && <span className="ml-2 text-sm font-normal text-gray-600">{ws.grade}</span>}
-                </div>
-                <div className="text-xs text-gray-700 flex gap-4">
-                  <span>이름 ____________</span>
-                  <span>
-                    {pi + 1} / {totalPages}
-                  </span>
-                </div>
-              </header>
-              <div
-                className="grid"
-                style={{ gridTemplateColumns: "1fr 1fr", gridTemplateRows: layout === 4 ? "1fr 1fr" : "1fr", height: `${GRID_H_MM}mm` }}
-              >
+            <section key={pi} className={paper} style={{ ...paperStyle, height: `${PAGE_H_MM}mm`, overflow: "hidden" }}>
+              {pageHeader(pi)}
+              <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gridTemplateRows: layout === 4 ? "1fr 1fr" : "1fr", height: `${bodyH(pi)}mm` }}>
                 {items.map((it, ci) => {
                   const over = overflow.includes(it.number);
                   return (
@@ -427,60 +443,40 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
                       key={it.number}
                       data-cell={it.number}
                       data-over={over}
-                      className={`ws-cell overflow-hidden ${ci % 2 === 0 ? "border-r border-gray-400 pr-[4mm]" : "pl-[4mm]"} ${
-                        layout === 4 && ci < 2 ? "border-b border-gray-300" : ""
-                      } ${over ? "outline outline-2 outline-red-500 -outline-offset-2" : ""}`}
-                      style={{ height: `${cellH}mm`, paddingTop: "2mm" }}
+                      className={`ws-cell overflow-hidden ${ci % 2 === 0 ? "border-r border-gray-200 pr-[4mm]" : "pl-[4mm]"} ${
+                        over ? "outline outline-2 outline-red-500 -outline-offset-2" : ""
+                      }`}
+                      style={{ height: `${cellH(pi)}mm` }}
                     >
                       <div data-body>
-                        <ProblemBody it={it} showPoints={showPoints} figureMaxH={`${cellH * 0.45}mm`} onImageLoad={measureGrid} />
+                        <ProblemBody it={it} design={design} showPoints={showPoints} figureMaxH={`${cellH(pi) * 0.45}mm`} onImageLoad={measureGrid} />
                       </div>
                     </div>
                   );
                 })}
               </div>
+              <Thumb design={design} unit={unit} />
+              <Footer academy={academy} title={ws.title} page={pi + 1} />
             </section>
           ))}
 
         {/* 빠른답지: 번호별 정답만 한눈에 */}
         {withAnswers && (
-          <section className="ws-page bg-white shadow-md" style={{ width: `${PAGE_W_MM}mm`, minHeight: `${PAGE_H_MM}mm` }}>
-            <header className="border-b-2 border-gray-900 pb-2 mb-4 text-base font-bold">
-              {ws.title} · 빠른답지
-            </header>
-            <div className="grid grid-cols-5 gap-2 text-sm">
-              {printable.map((it) => (
-                <div key={it.number} className="border border-gray-300 rounded px-2 py-1 flex gap-2">
-                  <span className="font-bold">{it.number}</span>
-                  <MathText text={it.answer} />
-                </div>
-              ))}
+          <section className={paper} style={{ ...paperStyle, minHeight: `${PAGE_H_MM}mm` }}>
+            <div style={{ marginBottom: "6mm" }}>
+              <FirstHeader design={design} unit={unit} title={`${ws.title} · 빠른 정답`} academy={academy} totalPoints={totalPoints} fields={false} heightMm={design === "J" ? 34 : 19} />
             </div>
+            <AnswerGrid design={design} items={sheetItems} />
           </section>
         )}
 
-        {/* 해설지: 문제마다 정답과 풀이. 풀이가 쪽을 넘으면 자연스럽게 다음 쪽으로 이어진다 */}
+        {/* 해설지: 문제마다 정답과 풀이. 두 단으로 흐르고, 넘치면 다음 쪽으로 이어진다 */}
         {withSolutions && (
-          <section className="ws-page bg-white shadow-md" style={{ width: `${PAGE_W_MM}mm`, minHeight: `${PAGE_H_MM}mm` }}>
-            <header className="border-b-2 border-gray-900 pb-2 mb-4 text-base font-bold">
-              {ws.title} · 해설
-            </header>
-            <div className="space-y-4 text-[10pt] leading-relaxed">
-              {printable.map((it) => (
-                <div key={it.number} className="sol-item border-b border-gray-200 pb-3">
-                  <div className="font-bold mb-1">
-                    {it.number}번 · 정답 <MathText text={it.answer} />
-                  </div>
-                  {it.solution ? (
-                    <div className="whitespace-pre-wrap">
-                      <MathText text={it.solution} />
-                    </div>
-                  ) : (
-                    <div className="text-gray-400">(해설 없음 — 정답·해설 PDF를 같은 출처로 올리거나 문제은행에서 문제를 고쳐 넣을 수 있어요)</div>
-                  )}
-                </div>
-              ))}
+          <section className={paper} style={{ ...paperStyle, minHeight: `${PAGE_H_MM}mm` }}>
+            <div style={{ marginBottom: "6mm" }}>
+              <FirstHeader design={design} unit={unit} title={`${ws.title} · 정답과 해설`} academy={academy} totalPoints={totalPoints} fields={false} heightMm={design === "J" ? 34 : 19} />
             </div>
+            <SolutionList design={design} items={sheetItems} />
           </section>
         )}
       </div>

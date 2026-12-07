@@ -2,6 +2,18 @@ import { effectiveFigureId } from "@/lib/figure-svg";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
+import { findMathType } from "@/lib/math-types";
+import { shortTypeName } from "@/lib/print-design";
+
+function unitInfo(typeCode: string | null | undefined, unit: string | null | undefined) {
+  const t = findMathType(typeCode);
+  return {
+    typeName: t ? shortTypeName(t.type.name) : null,
+    courseName: t?.course.name ?? null,
+    unitNo: t?.unit.no ?? null,
+    unitName: t?.unit.name ?? unit ?? null,
+  };
+}
 
 // 학습지 인쇄용 데이터: 문항 순서대로 문제은행 원문(LaTeX)·그림 id·정답
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -24,7 +36,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const ids = worksheet.items.map((it) => it.mathProblemId).filter((x): x is string => !!x);
   const problems = await prisma.mathProblem.findMany({
     where: { id: { in: ids } },
-    select: { id: true, problemLatex: true, figureImageId: true, figureRedrawImageId: true, useFigureRedraw: true, solution: true },
+    select: { id: true, problemLatex: true, figureImageId: true, figureRedrawImageId: true, useFigureRedraw: true, solution: true, typeCode: true, unit: true },
   });
   // 그림은 "새 그림 쓰기"가 켜져 있으면 AI가 새로 그린 그림, 아니면 원본
   const byId = new Map(problems.map((p) => [p.id, { ...p, figureImageId: effectiveFigureId(p) }]));
@@ -41,6 +53,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         problemLatex: p?.problemLatex ?? null,
         figureImageId: p?.figureImageId ?? null,
         solution: p?.solution ?? null,
+        // 디자인 머리말·유형 표시용(유형코드표에서 찾고, 없으면 문제에 적힌 단원 글자만)
+        ...unitInfo(p?.typeCode, p?.unit),
       };
     }),
   });
