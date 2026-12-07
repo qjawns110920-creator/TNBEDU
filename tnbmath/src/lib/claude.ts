@@ -146,7 +146,7 @@ export function parseBox(v: unknown): [number, number, number, number] | undefin
 export async function extractMathProblems(input: {
   base64: string;
   mediaType: string;
-  hint?: { source?: string; grade?: string };
+  hint?: { source?: string; grade?: string; answerKey?: boolean };
 }): Promise<{ problems: ExtractedMathProblem[]; answers: PrintedAnswer[] }> {
   const { base64, mediaType, hint } = input;
   const isPdf = mediaType === "application/pdf";
@@ -183,6 +183,7 @@ export async function extractMathProblems(input: {
   · 객관식은 ①~⑤ 원문자로, 주관식은 최종 답만(수식은 $ 없이 LaTeX).
   · 번호가 분명하지 않은 답은 적지 않는다.
 - 문제 쪽이면 answers는 생략한다.
+${hint?.answerKey ? `- 이 쪽은 '정답 및 해설' 파일의 한 쪽이다. 해설에 문제가 다시 실려 있어도 problems는 빈 배열로 두고 answers만 적는다.` : ""}
 ${hint?.grade ? `- 학년 힌트: ${hint.grade}` : ""}
 ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
 반드시 아래 JSON만 출력(다른 텍스트 금지):
