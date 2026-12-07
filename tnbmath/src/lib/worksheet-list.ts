@@ -19,6 +19,26 @@ export interface WorksheetListRow {
   assignees: string[]; // 지금 이 학습지를 받은 학생 이름(볼 수 있는 반만, 출제 버튼 글자용)
 }
 
+// 학습지마다 요약 줄("18문제 | 중 | 명제와 조건 ~ 무리함수의 그래프")
+export async function worksheetSummaries(worksheets: { id: string; items: { mathProblemId: string | null }[] }[]): Promise<Map<string, string>> {
+  const problemIds = [...new Set(worksheets.flatMap((w) => w.items.map((i) => i.mathProblemId)).filter((x): x is string => !!x))];
+  const problems = problemIds.length
+    ? await prisma.mathProblem.findMany({ where: { id: { in: problemIds } }, select: { id: true, difficulty: true, typeCode: true, unit: true } })
+    : [];
+  const byId = new Map<string, SummaryProblem>(
+    problems.map((p) => [p.id, { difficulty: p.difficulty, typeCode: p.typeCode, unitName: findMathType(p.typeCode)?.unit.name ?? p.unit }])
+  );
+  return new Map(
+    worksheets.map((w) => [
+      w.id,
+      worksheetSummary(
+        w.items.length,
+        w.items.map((i) => (i.mathProblemId ? byId.get(i.mathProblemId) : undefined)).filter((x): x is SummaryProblem => !!x)
+      ),
+    ])
+  );
+}
+
 // 학습지마다 지금 받은 학생 이름. classWhere: 볼 수 있는 반(담당 선생님은 자기 반만)
 async function assigneeNames(worksheetIds: string[], classWhere: { teacherId?: string }): Promise<Map<string, string[]>> {
   if (!worksheetIds.length) return new Map();
@@ -56,13 +76,7 @@ export async function loadWorksheetList(opts: { trash: boolean; classWhere?: { t
     orderBy: opts.trash ? { deletedAt: "desc" } : { createdAt: "desc" },
     include: { items: { select: { mathProblemId: true } } },
   });
-  const problemIds = [...new Set(worksheets.flatMap((w) => w.items.map((i) => i.mathProblemId)).filter((x): x is string => !!x))];
-  const problems = problemIds.length
-    ? await prisma.mathProblem.findMany({ where: { id: { in: problemIds } }, select: { id: true, difficulty: true, typeCode: true, unit: true } })
-    : [];
-  const byId = new Map<string, SummaryProblem>(
-    problems.map((p) => [p.id, { difficulty: p.difficulty, typeCode: p.typeCode, unitName: findMathType(p.typeCode)?.unit.name ?? p.unit }])
-  );
+  const summaries = await worksheetSummaries(worksheets);
   const userIds = [...new Set(worksheets.map((w) => w.createdById).filter((x): x is string => !!x))];
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true } }) : [];
   const userName = new Map(users.map((u) => [u.id, u.username]));
@@ -76,10 +90,7 @@ export async function loadWorksheetList(opts: { trash: boolean; classWhere?: { t
     fileUrl: w.fileUrl,
     isPlacement: w.isPlacement,
     itemCount: w.items.length,
-    summary: worksheetSummary(
-      w.items.length,
-      w.items.map((i) => (i.mathProblemId ? byId.get(i.mathProblemId) : undefined)).filter((x): x is SummaryProblem => !!x)
-    ),
+    summary: summaries.get(w.id) ?? "",
     createdAt: w.createdAt.toISOString(),
     createdBy: w.createdById ? (userName.get(w.createdById) ?? null) : null,
     deletedAt: w.deletedAt ? w.deletedAt.toISOString() : null,

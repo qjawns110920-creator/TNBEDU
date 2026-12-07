@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireStaff, classScopeWhere } from "@/lib/api-auth";
+import { requireStaff } from "@/lib/api-auth";
+import { loadRoster, sortedStudents } from "@/lib/staff-roster";
 import { notifyStudentIds } from "@/lib/notify";
 import { currentAssignees, planAssignees, type AssignmentState } from "@/lib/worksheet-assignees";
 
@@ -9,40 +10,15 @@ import { currentAssignees, planAssignees, type AssignmentState } from "@/lib/wor
 // PUT { studentIds, dueAt? }: 받은 학생을 이 목록으로 맞춘다(새 학생은 그 반 숙제에 더하고, 빠진 학생은 제출 기록까지 지움)
 
 async function loadState(worksheetId: string, staff: NonNullable<Awaited<ReturnType<typeof requireStaff>>>) {
-  const classes = await prisma.class.findMany({
-    where: { active: true, ...classScopeWhere(staff) },
-    select: { id: true, name: true, grade: true },
-    orderBy: [{ grade: "asc" }, { name: "asc" }],
-  });
-  const classIds = classes.map((c) => c.id);
-  const enrollments = classIds.length
-    ? await prisma.enrollment.findMany({
-        where: { classId: { in: classIds }, status: "active" },
-        select: { classId: true, student: { select: { id: true, name: true, grade: true } } },
-        orderBy: { joinedAt: "asc" },
-      })
-    : [];
-  const enrolled = new Map<string, string[]>();
-  const studentClasses = new Map<string, string[]>();
-  const students = new Map<string, { id: string; name: string; grade: string; classIds: string[] }>();
-  const classOrder = new Map(classIds.map((id, i) => [id, i]));
-  for (const e of enrollments) {
-    enrolled.set(e.classId, [...(enrolled.get(e.classId) ?? []), e.student.id]);
-    studentClasses.set(e.student.id, [...(studentClasses.get(e.student.id) ?? []), e.classId]);
-    const s = students.get(e.student.id) ?? { ...e.student, classIds: [] };
-    s.classIds.push(e.classId);
-    students.set(e.student.id, s);
-  }
-  for (const list of studentClasses.values()) list.sort((a, b) => (classOrder.get(a) ?? 0) - (classOrder.get(b) ?? 0));
-
-  const assignments = classIds.length
+  const r = await loadRoster(staff);
+  const assignments = r.classIds.length
     ? await prisma.assignment.findMany({
-        where: { active: true, classId: { in: classIds }, assessment: { worksheetId } },
+        where: { active: true, classId: { in: r.classIds }, assessment: { worksheetId } },
         select: { id: true, classId: true, studentIds: true, dueAt: true },
         orderBy: { assignedAt: "asc" },
       })
     : [];
-  return { classes, enrolled, studentClasses, students, assignments };
+  return { ...r, assignments };
 }
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -63,7 +39,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   return NextResponse.json({
     worksheet: { id: ws.id, title: ws.title },
     classes: st.classes,
-    students: [...st.students.values()].sort((a, b) => a.name.localeCompare(b.name, "ko")),
+    students: sortedStudents(st.students),
     assigned,
     submitted: [...new Set(subs.map((s) => s.studentId))],
     dueAt: st.assignments.find((a) => a.dueAt)?.dueAt ?? null,
