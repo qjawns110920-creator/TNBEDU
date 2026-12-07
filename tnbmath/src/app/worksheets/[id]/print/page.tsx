@@ -110,7 +110,7 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
   const [spacing, setSpacing] = useState<Spacing>("normal");
   const [academy, setAcademy] = useState(DEFAULT_ACADEMY);
   const [withAnswers, setWithAnswers] = useState(true);
-  const [withSolutions, setWithSolutions] = useState(false);
+  const [withSolutions, setWithSolutions] = useState(true); // 기본: 문제 → 빠른답지 → 해설지를 한 PDF로
   const [overflow, setOverflow] = useState<number[]>([]);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -289,7 +289,7 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
           </label>
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={withAnswers} onChange={(e) => setWithAnswers(e.target.checked)} />
-            정답지
+            빠른답지
           </label>
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={withSolutions} onChange={(e) => setWithSolutions(e.target.checked)} />
@@ -442,11 +442,11 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
             </section>
           ))}
 
-        {/* 정답지 */}
+        {/* 빠른답지: 번호별 정답만 한눈에 */}
         {withAnswers && (
           <section className="ws-page bg-white shadow-md" style={{ width: `${PAGE_W_MM}mm`, minHeight: `${PAGE_H_MM}mm` }}>
             <header className="border-b-2 border-gray-900 pb-2 mb-4 text-base font-bold">
-              {ws.title} · 정답
+              {ws.title} · 빠른답지
             </header>
             <div className="grid grid-cols-5 gap-2 text-sm">
               {printable.map((it) => (
@@ -476,7 +476,7 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
                       <MathText text={it.solution} />
                     </div>
                   ) : (
-                    <div className="text-gray-400">(해설 없음 — 문제은행에서 문제를 고쳐 풀이를 넣을 수 있어요)</div>
+                    <div className="text-gray-400">(해설 없음 — 정답·해설 PDF를 같은 출처로 올리거나 문제은행에서 문제를 고쳐 넣을 수 있어요)</div>
                   )}
                 </div>
               ))}

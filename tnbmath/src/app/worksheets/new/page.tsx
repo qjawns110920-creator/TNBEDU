@@ -21,6 +21,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import VariantPanel from "@/components/math/VariantPanel";
 import ProblemCard from "@/components/math/ProblemCard";
+import MathText from "@/components/MathText";
 import { runAutoAnswer } from "@/lib/auto-type-client";
 import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
@@ -38,6 +39,7 @@ interface Problem {
   problemLatex: string;
   answer: string | null;
   answerSource?: string | null; // "정답지" | "AI풀이" | "선생님"
+  solution?: string | null; // 해설
   typeCode: string | null;
   figureImageId?: string | null;
   figureRedrawImageId?: string | null;
@@ -432,6 +434,15 @@ function Composer() {
   );
 }
 
+// 담은 문제 보기: 문제만 / 문제 + 정답 / 문제 + 해설 + 정답 (마지막 선택을 기억)
+type SheetView = "problem" | "answer" | "all";
+const SHEET_VIEWS: { value: SheetView; label: string }[] = [
+  { value: "problem", label: "문제만 보기" },
+  { value: "answer", label: "문제 + 정답" },
+  { value: "all", label: "문제 + 해설 + 정답" },
+];
+const SHEET_VIEW_KEY = "worksheet-sheet-view";
+
 // 담은 문제 목록(끌어서 순서 바꾸기)
 function SheetList({
   rows,
@@ -461,12 +472,38 @@ function SheetList({
       return arrayMove(rs, from, to);
     });
   }
+  // 담은 문제는 화면에서 고른 뒤에만 보이므로(서버 렌더에는 없음) 처음 값을 바로 브라우저 저장값에서 읽는다
+  const [view, setView] = useState<SheetView>(() => {
+    const v = readLocal<string>(SHEET_VIEW_KEY, "problem");
+    return SHEET_VIEWS.some((o) => o.value === v) ? (v as SheetView) : "problem";
+  });
+  function changeView(v: SheetView) {
+    setView(v);
+    writeLocal(SHEET_VIEW_KEY, v);
+  }
+  const noSolution = rows.filter((r) => !r.problem.solution?.trim()).length;
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+      <div className="flex flex-wrap items-center justify-end gap-2 mb-2 text-sm">
+        {view === "all" && noSolution > 0 && <span className="text-xs text-gray-500">해설 없는 문제 {noSolution}개</span>}
+        <select
+          value={view}
+          onChange={(e) => changeView(e.target.value as SheetView)}
+          aria-label="담은 문제 보기"
+          data-testid="sheet-view"
+          className="border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white"
+        >
+          {SHEET_VIEWS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </div>
       <SortableContext items={rows.map((r) => r.problem.id)} strategy={verticalListSortingStrategy}>
         <ol className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
           {rows.map((r, i) => (
-            <SheetRow key={r.problem.id} row={r} index={i} onUpdate={onUpdate} onRemove={onRemove} onSimilar={onSimilar} onAddAfter={onAddAfter} />
+            <SheetRow key={r.problem.id} row={r} index={i} view={view} onUpdate={onUpdate} onRemove={onRemove} onSimilar={onSimilar} onAddAfter={onAddAfter} />
           ))}
         </ol>
       </SortableContext>
@@ -477,6 +514,7 @@ function SheetList({
 function SheetRow({
   row,
   index,
+  view,
   onUpdate,
   onRemove,
   onSimilar,
@@ -484,6 +522,7 @@ function SheetRow({
 }: {
   row: Row;
   index: number;
+  view: SheetView;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onRemove: (i: number) => void;
   onSimilar: (i: number, mode: "add" | "swap") => void;
@@ -569,6 +608,31 @@ function SheetRow({
           </div>
         }
       >
+        {view === "all" && (
+          <div className="flex gap-3 border-t border-dashed border-gray-200 pt-2" data-testid="row-solution">
+            <span className="shrink-0 h-fit rounded bg-sky-50 text-sky-700 text-xs px-1.5 py-0.5">해설</span>
+            {p.solution?.trim() ? (
+              <div className="text-sm min-w-0">
+                <MathText text={p.solution} />
+                {p.answerSource === "AI풀이" && <p className="mt-1 text-xs text-amber-700">AI가 쓴 해설이에요. 한 번 확인해 주세요.</p>}
+              </div>
+            ) : (
+              <span className="text-xs text-gray-400">해설 없음 — 정답·해설 PDF를 같은 출처로 다시 올리면 채워져요.</span>
+            )}
+          </div>
+        )}
+        {view !== "problem" && (
+          <div className="flex gap-3 items-baseline" data-testid="row-answer">
+            <span className="shrink-0 rounded bg-emerald-50 text-emerald-700 text-xs px-1.5 py-0.5">정답</span>
+            {row.answer.trim() ? (
+              <span className="text-sm">
+                <MathText text={shown || row.answer.trim()} />
+              </span>
+            ) : (
+              <span className="text-xs text-red-500">정답 없음 — 아래 칸에 적어 주세요.</span>
+            )}
+          </div>
+        )}
         {variantOpen && (
           <div>
             {/\[그림\]/.test(p.problemLatex) ? (

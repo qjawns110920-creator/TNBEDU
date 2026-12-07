@@ -1,7 +1,7 @@
 "use client";
 
 import { runAutoAnswer, runAutoType } from "@/lib/auto-type-client";
-import { ANSWER_SOURCE_LABEL, matchPrintedAnswers, parsePrintedAnswers, type AnswerSource, type PrintedAnswer } from "@/lib/math-answer-fill";
+import { ANSWER_SOURCE_LABEL, matchPrinted, parsePrintedAnswers, type AnswerSource, type PrintedAnswer } from "@/lib/math-answer-fill";
 import { useEffect, useRef, useState } from "react";
 import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import { useRouter } from "next/navigation";
@@ -369,8 +369,16 @@ export default function MathBankPage() {
       let answerNote = "";
       const answers = parsePrintedAnswers(printed);
       if (answers.length) {
-        const m = matchPrintedAnswers(uploaded, answers);
-        if (m.size) setDrafts((ds) => ds.map((d) => (m.has(d.key) ? { ...d, answer: m.get(d.key) } : d)));
+        const m = matchPrinted(uploaded, answers);
+        const withSolution = [...m.values()].filter((v) => v.solution).length;
+        if (m.size)
+          setDrafts((ds) =>
+            ds.map((d) => {
+              const hit = m.get(d.key);
+              // 해설: 문제 쪽에 풀이가 같이 인쇄돼 있었으면 그대로 두고, 없을 때만 해설 쪽 것을 넣는다
+              return hit ? { ...d, answer: hit.answer, solution: d.solution || hit.solution || null } : d;
+            })
+          );
         const usedNumbers = new Set(uploaded.filter((u) => m.has(u.key)).map((u) => u.number));
         const rest = answers.filter((a) => !usedNumbers.has(a.number));
         let bankFilled = 0;
@@ -383,7 +391,8 @@ export default function MathBankPage() {
           bankFilled = (await fr.json().catch(() => ({}))).filled ?? 0;
         }
         answerNote =
-          ` 정답 쪽에서 정답 ${answers.length}개를 읽어 ${m.size}문제에 넣었어요.` +
+          ` 정답 쪽에서 정답 ${answers.length}개를 읽어 ${m.size}문제에 넣었어요` +
+          (withSolution ? `(해설 ${withSolution}개 포함).` : ".") +
           (bankFilled ? ` 이미 저장된 같은 출처 문제 ${bankFilled}개에도 넣었어요.` : "") +
           (rest.length && !meta.source && !uploaded.length ? " (정답지만 따로 올릴 때는 '출처'를 문제 올릴 때와 똑같이 적어야 맞춰 넣을 수 있어요.)" : "");
       }
@@ -737,6 +746,7 @@ export default function MathBankPage() {
                   {d.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.unit}</span>}
                   {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(d.difficulty)}</span>}
                   {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 {d.answer} (정답지)</span>}
+                  {d.solution && <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">해설 있음</span>}
                   {d.duplicate && (
                     <span
                       className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200"

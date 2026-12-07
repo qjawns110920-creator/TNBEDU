@@ -101,12 +101,13 @@ export function buildSolvePrompt(problems: string[]): string {
 - 객관식(①~⑤)이면 답에 선지 기호(예: "③")를 적는다.
 - 주관식이면 최종 답만 적는다(예: "12", "\\\\frac{3}{2}", "x=1 또는 x=3").
 - 문제 조건이 모순되거나 답이 하나로 정해지지 않으면 answer를 null로 하고 note에 이유를 적는다.
+- solution: 학생이 읽을 해설. 핵심 식과 계산을 줄마다 짧게(수식은 $...$, $ 밖에서는 LaTeX 명령 금지, 줄바꿈은 진짜 줄바꿈). 답이 null이면 생략.
 풀이 과정은 짧게 쓴 뒤, 마지막에 아래 JSON 블록을 출력한다.
 
 ${problems.map((p, i) => `[문제 ${i + 1}]\n${p}`).join("\n\n")}
 
 \`\`\`json
-{"answers":[{"i":1,"answer":"...","note":""}]}
+{"answers":[{"i":1,"answer":"...","solution":"...","note":""}]}
 \`\`\``;
 }
 
@@ -165,6 +166,20 @@ export function parseSolved(raw: unknown, n: number): (string | null)[] {
     const i = typeof o.i === "number" ? o.i - 1 : idx;
     const ans = str(o.answer);
     if (i >= 0 && i < n && ans && ans.toLowerCase() !== "null") out[i] = ans;
+  });
+  return out;
+}
+
+// 같은 응답에서 문제별 해설(없으면 null)
+export function parseSolvedSolutions(raw: unknown, n: number): (string | null)[] {
+  const list = raw && typeof raw === "object" && Array.isArray((raw as { answers?: unknown }).answers) ? (raw as { answers: unknown[] }).answers : [];
+  const out: (string | null)[] = Array.from({ length: n }, () => null);
+  list.forEach((a, idx) => {
+    if (!a || typeof a !== "object") return;
+    const o = a as Record<string, unknown>;
+    const i = typeof o.i === "number" ? o.i - 1 : idx;
+    const sol = str(o.solution);
+    if (i >= 0 && i < n && sol) out[i] = sol;
   });
   return out;
 }

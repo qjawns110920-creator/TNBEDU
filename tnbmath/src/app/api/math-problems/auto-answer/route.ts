@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
 import { solveForAnswers } from "@/lib/claude";
-import { buildSolvePrompt, parseSolved } from "@/lib/math-variant";
+import { buildSolvePrompt, parseSolved, parseSolvedSolutions } from "@/lib/math-variant";
 import { agreedAnswer, canAiSolve } from "@/lib/math-answer-fill";
 
 export const maxDuration = 300;
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
   const blank = await prisma.mathProblem.findMany({
     where: { OR: [{ answer: null }, { answer: "" }], ...(ids.length ? { id: { in: ids } } : {}) },
-    select: { id: true, problemLatex: true, figureImageId: true },
+    select: { id: true, problemLatex: true, figureImageId: true, solution: true },
     orderBy: { createdAt: "asc" },
     take: 5000,
   });
@@ -39,10 +39,15 @@ export async function POST(request: NextRequest) {
     const prompt = buildSolvePrompt(batch.map((p) => p.problemLatex));
     let first: (string | null)[] = [];
     let second: (string | null)[] = [];
+    let sols: (string | null)[] = [];
     try {
       const [a, b] = await Promise.all([solveForAnswers(prompt), solveForAnswers(prompt)]);
       first = parseSolved(a, batch.length);
       second = parseSolved(b, batch.length);
+      // 해설은 두 풀이 중 먼저 온 것(답이 같을 때만 쓰므로 어느 쪽이든 같은 결론), 없으면 다른 쪽
+      const sa = parseSolvedSolutions(a, batch.length);
+      const sb = parseSolvedSolutions(b, batch.length);
+      sols = sa.map((x, i) => x ?? sb[i]);
     } catch (e) {
       return NextResponse.json({ error: e instanceof Error ? e.message : "AI가 풀지 못했어요." }, { status: 502 });
     }
@@ -55,7 +60,8 @@ export async function POST(request: NextRequest) {
       }
       const r = await prisma.mathProblem.updateMany({
         where: { id: p.id, OR: [{ answer: null }, { answer: "" }] },
-        data: { answer: ans, answerSource: "AI풀이" },
+        // 해설이 빈 문제에만 AI 해설을 넣는다(인쇄된 해설이 있으면 그대로)
+        data: { answer: ans, answerSource: "AI풀이", ...(sols[i] && !p.solution?.trim() ? { solution: sols[i] } : {}) },
       });
       filled += r.count;
       if (r.count) answers[p.id] = ans;
