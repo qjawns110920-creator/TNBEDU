@@ -10,6 +10,7 @@ import VariantPanel from "@/components/math/VariantPanel";
 import ProblemCard from "@/components/math/ProblemCard";
 import { SAVED_CHECK_LABEL, VARIANT_KIND_LABEL, canMakeVariant, type SavedVariantCheck, type VariantKind } from "@/lib/math-variant";
 import FigureCropper from "@/components/math/FigureCropper";
+import FigureBulkCheck from "@/components/math/FigureBulkCheck";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
 import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/math/FigureRedrawPanel";
 import MathTypePicker from "@/components/math/MathTypePicker";
@@ -205,6 +206,7 @@ export default function MathBankPage() {
   const [showOriginal, setShowOriginal] = useState<Record<string, boolean>>({});
   const [variantOpen, setVariantOpen] = useState<Record<string, boolean>>({});
   const [cropping, setCropping] = useState<MathProblem | null>(null);
+  const [bulkCheck, setBulkCheck] = useState(false);
   const [editing, setEditing] = useState<MathProblem | null>(null);
   // 저장된 문제의 그림 다시 그리기 진행 상태
   const [bankRedraw, setBankRedraw] = useState<Record<string, { status: RedrawStatus; error: string | null }>>({});
@@ -848,6 +850,13 @@ export default function MathBankPage() {
               {allVisibleSelected ? "보이는 문제 선택 해제" : "보이는 문제 모두 선택"}
             </button>
           )}
+          <button
+            onClick={() => setBulkCheck(true)}
+            className="ml-auto text-xs text-gray-500 hover:text-gray-800"
+            title="그림이 비었거나 글이 섞였거나 잘린 문제를 찾아 한꺼번에 고칩니다"
+          >
+            그림 일괄 점검
+          </button>
         </div>
         {loading ? (
           <div className="p-8 text-center text-gray-400">불러오는 중...</div>
@@ -1016,6 +1025,8 @@ export default function MathBankPage() {
       {editing && (
         <MathProblemEditor problem={editing} units={facets.units} onClose={() => setEditing(null)} onSaved={load} />
       )}
+
+      {bulkCheck && <FigureBulkCheck onClose={() => setBulkCheck(false)} onSaved={load} />}
 
       {cropping?.cropImageId && (
         <FigureCropper

@@ -100,14 +100,27 @@ export function cropToJpeg(
       const sBottom = Math.round(
         Math.min(c.height, Math.max(bottom, (searchBox[3] + pad) * c.height), bottom + 0.2 * c.height)
       );
-      const l0 = Math.round(left);
+      let l0 = Math.round(left);
       const px = c.getContext("2d")!.getImageData(l0, sTop, Math.round(right - left), sBottom - sTop);
-      const b = figureBoundsAround(
+      let b = figureBoundsAround(
         inkRows(px.data, px.width, px.height),
         trimOptionsForPage(c.height),
         Math.round(top) - sTop,
         Math.round(bottom) - sTop
       );
+      if (!b) {
+        // AI가 짚은 곳에 그림이 없음(빈칸을 짚음) → 문제 전체 영역에서 그림 본체를 찾는다.
+        // 그대로 두면 빈 그림이 저장된다.
+        l0 = Math.round(Math.max(0, Math.min(left, (searchBox[0] - pad) * c.width)));
+        const r0 = Math.round(Math.min(c.width, Math.max(right, (searchBox[2] + pad) * c.width)));
+        const px2 = c.getContext("2d")!.getImageData(l0, sTop, r0 - l0, sBottom - sTop);
+        b = figureBoundsAround(
+          inkRows(px2.data, px2.width, px2.height),
+          trimOptionsForPage(c.height),
+          Math.round(Math.max(0, searchBox[1] * c.height - sTop)),
+          Math.round(Math.min(sBottom, searchBox[3] * c.height) - sTop)
+        );
+      }
       if (b) {
         left = l0 + b.left;
         right = l0 + b.right;

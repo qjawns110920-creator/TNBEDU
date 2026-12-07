@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { figureBounds, inkRows, trimOptionsForPage, trimOptionsFromText } from "@/lib/figure-trim";
+import { autoFitRect, cropImageRect } from "@/lib/figure-autofit";
 
 // 원본 문제 이미지 위에서 드래그로 그림 영역을 골라 다시 자르기(또는 새로 넣기)
 export default function FigureCropper({
@@ -41,23 +41,13 @@ export default function FigureCropper({
     const img = imgRef.current;
     if (!img || !img.naturalWidth) return;
     try {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(img, 0, 0);
-      const px = ctx.getImageData(0, 0, c.width, c.height);
-      const ink = inkRows(px.data, px.width, px.height);
-      const b = figureBounds(ink, trimOptionsFromText(ink) ?? trimOptionsForPage(c.width * 3));
-      if (b.top === 0 && b.bottom === c.height) {
-        // 위아래로 뗄 글 줄을 못 찾음 = 그림을 구분하지 못함
+      const r = autoFitRect(img);
+      if (!r) {
         if (!quiet) setError("그림을 자동으로 찾지 못했어요. 마우스로 끌어 네모를 그려 주세요.");
         return;
       }
       setError("");
-      setRect({ x0: b.left / c.width, y0: b.top / c.height, x1: b.right / c.width, y1: b.bottom / c.height });
+      setRect(r);
     } catch {
       if (!quiet) setError("자동 맞추기를 할 수 없어요. 마우스로 끌어 네모를 그려 주세요.");
     }
@@ -65,29 +55,15 @@ export default function FigureCropper({
 
   async function save() {
     if (!rect || !imgRef.current) return;
-    const img = imgRef.current;
-    const x0 = Math.min(rect.x0, rect.x1) * img.naturalWidth;
-    const y0 = Math.min(rect.y0, rect.y1) * img.naturalHeight;
-    const w = Math.abs(rect.x1 - rect.x0) * img.naturalWidth;
-    const h = Math.abs(rect.y1 - rect.y0) * img.naturalHeight;
-    if (w < 10 || h < 10) return setError("영역을 조금 더 크게 잡아 주세요.");
+    const figure = cropImageRect(imgRef.current, rect);
+    if (!figure) return setError("영역을 조금 더 크게 잡아 주세요.");
     setSaving(true);
     setError("");
     try {
-      const c = document.createElement("canvas");
-      c.width = Math.round(w);
-      c.height = Math.round(h);
-      const ctx = c.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(img, x0, y0, w, h, 0, 0, c.width, c.height);
-      const url = c.toDataURL("image/jpeg", 0.9);
       const res = await fetch(`/api/math-problems/${problemId}/images`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          figure: { base64: url.slice(url.indexOf(",") + 1), mime: "image/jpeg", width: c.width, height: c.height },
-        }),
+        body: JSON.stringify({ figure }),
       });
       if (!res.ok) throw new Error((await res.json()).error || "저장 실패");
       onSaved();
