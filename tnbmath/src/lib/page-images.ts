@@ -1,7 +1,7 @@
 // 브라우저 전용: 업로드한 PDF/이미지를 쪽 단위 캔버스로 만들고, 쪽 안의 영역을 잘라 JPEG로.
 // (서버로는 쪽 이미지를 한 장씩 보내 인식 → 큰 교재도 뒤쪽 문제가 잘리지 않음)
 
-import { figureBounds, inkRows, trimOptionsForPage } from "./figure-trim";
+import { figureBounds, figureBoundsAround, inkRows, trimOptionsForPage } from "./figure-trim";
 
 const PAGE_WIDTH = 1600; // 인식용 쪽 이미지 폭(px). 수식 판독에 충분하면서 요청 크기는 작게.
 
@@ -84,13 +84,41 @@ export function cropToJpeg(
   box: [number, number, number, number],
   pad = 0.015,
   maxWidth = 1200,
-  trimText = false // 그림 자르기: 그림만 남기고 딸려 온 문제 글·선지 줄을 뗀다(figure-trim.ts)
+  trimText = false, // 그림 자르기: 그림만 남기고 딸려 온 문제 글·선지 줄을 뗀다(figure-trim.ts)
+  searchBox?: [number, number, number, number] | null // 그림 자르기: 문제 전체 위치(그림이 위아래로 잘렸으면 이 안에서 찾아 넓힘)
 ): EncodedImage {
   const [x0, y0, x1, y1] = box;
   let left = Math.max(0, (x0 - pad) * c.width);
   let top = Math.max(0, (y0 - pad) * c.height);
   let right = Math.min(c.width, (x1 + pad) * c.width);
   let bottom = Math.min(c.height, (y1 + pad) * c.height);
+  // AI가 짚은 그림 위치가 위·아래로 빗나가 그림 일부만 잡혔으면, 문제 전체 높이(위아래 최대 20%)에서
+  // 그 위치와 겹치는 그림 본체를 통째로 찾는다
+  if (trimText && searchBox && bottom - top > 4 && right - left > 4) {
+    try {
+      const sTop = Math.round(Math.max(0, Math.min(top, (searchBox[1] - pad) * c.height), top - 0.2 * c.height));
+      const sBottom = Math.round(
+        Math.min(c.height, Math.max(bottom, (searchBox[3] + pad) * c.height), bottom + 0.2 * c.height)
+      );
+      const l0 = Math.round(left);
+      const px = c.getContext("2d")!.getImageData(l0, sTop, Math.round(right - left), sBottom - sTop);
+      const b = figureBoundsAround(
+        inkRows(px.data, px.width, px.height),
+        trimOptionsForPage(c.height),
+        Math.round(top) - sTop,
+        Math.round(bottom) - sTop
+      );
+      if (b) {
+        left = l0 + b.left;
+        right = l0 + b.right;
+        top = sTop + b.top;
+        bottom = sTop + b.bottom;
+        trimText = false; // 이미 찾음
+      }
+    } catch {
+      // 못 읽으면 아래 기본 방식
+    }
+  }
   if (trimText && bottom - top > 4 && right - left > 4) {
     try {
       const px = c

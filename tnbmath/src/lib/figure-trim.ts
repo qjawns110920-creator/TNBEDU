@@ -59,6 +59,42 @@ function segments(ink: InkRows, minGap: number): Seg[] {
 const height = (s: Seg) => s.bottom - s.top + 1;
 const spread = (s: Seg, w: number) => (s.right - s.left + 1) / w;
 
+// 본체(core)에서 위·아래로 그림에 속한 덩어리까지 넓힌 [첫 덩어리, 끝 덩어리] 번호
+function grow(all: Seg[], core: number, o: TrimOptions, width: number): [number, number] {
+  const belongs = (s: Seg, gap: number) =>
+    gap < o.attachGap || // 바로 붙어 있음
+    height(s) > o.lineMaxH || // 그림의 다른 부분
+    (spread(s, width) < 0.12 && gap < o.attachGap * 2); // 좁은 이름표
+  let a = core;
+  while (a > 0 && belongs(all[a - 1], all[a].top - all[a - 1].bottom - 1)) a--;
+  let b = core;
+  while (b < all.length - 1 && belongs(all[b + 1], all[b + 1].top - all[b].bottom - 1)) b++;
+  return [a, b];
+}
+
+// AI가 짚은 그림 위치가 위·아래로 빗나가 그림 일부가 잘리는 경우를 위해, 더 넓은 범위(문제 전체 높이)에서
+// AI 위치 [hintTop, hintBottom)과 겹치는 그림 본체를 찾아 통째로 돌려준다. 못 찾으면 null.
+export function figureRowsAround(ink: InkRows, o: TrimOptions, hintTop: number, hintBottom: number): [number, number] | null {
+  const all = segments(ink, o.minGap);
+  let core = -1;
+  all.forEach((s, i) => {
+    if (height(s) <= o.lineMaxH || s.bottom < hintTop || s.top >= hintBottom) return;
+    if (core < 0 || height(s) > height(all[core])) core = i;
+  });
+  if (core < 0) return null;
+  const [a, b] = grow(all, core, o, ink.width);
+  const pad = Math.max(2, Math.round(o.minGap / 2));
+  return [Math.max(0, all[a].top - pad), Math.min(ink.count.length, all[b].bottom + 1 + pad)];
+}
+
+// AI 위치 주변을 넓게 보고 그림만 남길 네모. 못 찾으면 null
+export function figureBoundsAround(ink: InkRows, o: TrimOptions, hintTop: number, hintBottom: number) {
+  const rows = figureRowsAround(ink, o, hintTop, hintBottom);
+  if (!rows) return null;
+  const [left, right] = figureCols(ink, rows[0], rows[1], Math.max(4, Math.round(o.minGap)));
+  return { top: rows[0], bottom: rows[1], left, right };
+}
+
 // 남길 세로 범위 [top, bottom)을 돌려준다. 뗄 것이 없으면 [0, 높이]
 export function figureRows(ink: InkRows, o: TrimOptions): [number, number] {
   const all = segments(ink, o.minGap);
@@ -70,14 +106,7 @@ export function figureRows(ink: InkRows, o: TrimOptions): [number, number] {
   });
   if (height(all[core]) <= o.lineMaxH) return full; // 그림 본체가 없으면 그대로
 
-  const belongs = (s: Seg, gap: number) =>
-    gap < o.attachGap || // 바로 붙어 있음
-    height(s) > o.lineMaxH || // 그림의 다른 부분
-    (spread(s, ink.width) < 0.12 && gap < o.attachGap * 2); // 좁은 이름표
-  let a = core;
-  while (a > 0 && belongs(all[a - 1], all[a].top - all[a - 1].bottom - 1)) a--;
-  let b = core;
-  while (b < all.length - 1 && belongs(all[b + 1], all[b + 1].top - all[b].bottom - 1)) b++;
+  const [a, b] = grow(all, core, o, ink.width);
   if (a === 0 && b === all.length - 1) return full;
   const pad = Math.max(2, Math.round(o.minGap / 2));
   // 뗀 쪽만 줄인다(떼지 않은 쪽은 원래 여백 유지)
