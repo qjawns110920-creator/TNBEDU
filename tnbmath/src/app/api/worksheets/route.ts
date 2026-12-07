@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { requireStaff } from "@/lib/api-auth";
+import { classScopeWhere, requireStaff } from "@/lib/api-auth";
 import { loadWorksheetList } from "@/lib/worksheet-list";
 import { isCategory } from "@/lib/worksheet-summary";
 
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
   const trash = new URL(request.url).searchParams.get("trash") === "1";
-  return NextResponse.json({ worksheets: await loadWorksheetList({ trash }) });
+  return NextResponse.json({ worksheets: await loadWorksheetList({ trash, classWhere: classScopeWhere(staff) }) });
 }
 
 // 문제지 생성: 파일 URL + 문항별 정답키(+태그)

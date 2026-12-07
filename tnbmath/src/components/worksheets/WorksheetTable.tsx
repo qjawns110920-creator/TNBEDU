@@ -2,6 +2,7 @@
 
 // 학습지 목록 표: 초·중·고 버튼 + 분류 + 검색으로 거르고, 줄마다 학년·분류·요약 줄·만든 날·만든 사람,
 // 미리보기(문제 보기), 숙제로 내기, ⋮(인쇄·분류 바꾸기·입학테스트용·복사·삭제).
+import { assigneeLabel } from "@/lib/worksheet-assignees";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import MathText from "@/components/MathText";
@@ -113,7 +114,7 @@ export default function WorksheetTable({
               <th className="py-2.5 px-3 font-medium text-center w-24">만든 날</th>
               <th className="py-2.5 px-3 font-medium text-center w-24">만든 사람</th>
               <th className="py-2.5 px-3 font-medium text-center w-20 whitespace-nowrap">미리보기</th>
-              <th className="py-2.5 px-3 font-medium text-center w-32">숙제</th>
+              <th className="py-2.5 px-3 font-medium text-center w-32">출제</th>
               <th className="py-2.5 px-1 w-10">
                 <span className="sr-only">더보기</span>
               </th>
@@ -150,8 +151,15 @@ export default function WorksheetTable({
                   </button>
                 </td>
                 <td className="md:py-3.5 md:px-3 md:text-center order-3 mt-2 md:mt-0">
-                  <button onClick={() => onAssign(r)} className="px-3 py-1.5 rounded-lg border border-gray-300 text-gray-800 hover:bg-gray-50 whitespace-nowrap">
-                    숙제로 내기
+                  <button
+                    onClick={() => onAssign(r)}
+                    title={r.assignees.length ? `받은 학생: ${r.assignees.join(", ")}` : "학생을 골라 숙제로 내요"}
+                    data-testid="assign-btn"
+                    className={`px-3 py-1.5 rounded-lg border whitespace-nowrap max-w-[9rem] truncate ${
+                      r.assignees.length ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100" : "border-gray-300 text-gray-800 hover:bg-gray-50"
+                    }`}
+                  >
+                    {assigneeLabel(r.assignees)}
                   </button>
                 </td>
                 <td className="md:py-3.5 md:px-1 relative order-3 mt-2 md:mt-0 ml-auto md:ml-0">
@@ -329,7 +337,7 @@ function PreviewModal({ row, onClose, onAssign }: { row: WorksheetListRow; onClo
             인쇄하기
           </Link>
           <button onClick={onAssign} className="px-3 py-2 text-sm rounded-lg bg-emerald-700 text-white hover:bg-emerald-800">
-            숙제로 내기
+            출제하기
           </button>
         </div>
       </div>
