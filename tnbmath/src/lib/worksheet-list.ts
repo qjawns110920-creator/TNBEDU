@@ -2,6 +2,7 @@
 import { prisma } from "@/lib/db";
 import { findMathType } from "@/lib/math-types";
 import { TRASH_DAYS, worksheetSummary, type SummaryProblem } from "@/lib/worksheet-summary";
+import { currentAssignees } from "@/lib/worksheet-assignees";
 
 export interface WorksheetListRow {
   id: string;
@@ -15,9 +16,41 @@ export interface WorksheetListRow {
   createdAt: string;
   createdBy: string | null; // 만든 선생님 아이디(예전 학습지는 없음)
   deletedAt: string | null;
+  assignees: string[]; // 지금 이 학습지를 받은 학생 이름(볼 수 있는 반만, 출제 버튼 글자용)
 }
 
-export async function loadWorksheetList(opts: { trash: boolean }): Promise<WorksheetListRow[]> {
+// 학습지마다 지금 받은 학생 이름. classWhere: 볼 수 있는 반(담당 선생님은 자기 반만)
+async function assigneeNames(worksheetIds: string[], classWhere: { teacherId?: string }): Promise<Map<string, string[]>> {
+  if (!worksheetIds.length) return new Map();
+  const asgs = await prisma.assignment.findMany({
+    where: { active: true, class: { active: true, ...classWhere }, assessment: { worksheetId: { in: worksheetIds } } },
+    select: { id: true, classId: true, studentIds: true, assessment: { select: { worksheetId: true } } },
+  });
+  if (!asgs.length) return new Map();
+  const classIds = [...new Set(asgs.map((a) => a.classId))];
+  const enr = await prisma.enrollment.findMany({
+    where: { classId: { in: classIds }, status: "active" },
+    select: { classId: true, student: { select: { id: true, name: true } } },
+    orderBy: { joinedAt: "asc" },
+  });
+  const enrolled = new Map<string, string[]>();
+  const nameOf = new Map<string, string>();
+  for (const e of enr) {
+    enrolled.set(e.classId, [...(enrolled.get(e.classId) ?? []), e.student.id]);
+    nameOf.set(e.student.id, e.student.name);
+  }
+  const out = new Map<string, string[]>();
+  for (const wid of worksheetIds) {
+    const mine = asgs.filter((a) => a.assessment.worksheetId === wid);
+    if (!mine.length) continue;
+    // 반을 떠난 학생은 이름을 몰라 뺀다
+    const names = [...currentAssignees(mine, enrolled).keys()].map((id) => nameOf.get(id)).filter((n): n is string => !!n);
+    if (names.length) out.set(wid, names);
+  }
+  return out;
+}
+
+export async function loadWorksheetList(opts: { trash: boolean; classWhere?: { teacherId?: string } }): Promise<WorksheetListRow[]> {
   const worksheets = await prisma.worksheet.findMany({
     where: opts.trash ? { deletedAt: { not: null } } : { deletedAt: null },
     orderBy: opts.trash ? { deletedAt: "desc" } : { createdAt: "desc" },
@@ -33,6 +66,7 @@ export async function loadWorksheetList(opts: { trash: boolean }): Promise<Works
   const userIds = [...new Set(worksheets.map((w) => w.createdById).filter((x): x is string => !!x))];
   const users = userIds.length ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, username: true } }) : [];
   const userName = new Map(users.map((u) => [u.id, u.username]));
+  const assignees = opts.trash ? new Map<string, string[]>() : await assigneeNames(worksheets.map((w) => w.id), opts.classWhere ?? {});
 
   return worksheets.map((w) => ({
     id: w.id,
@@ -49,6 +83,7 @@ export async function loadWorksheetList(opts: { trash: boolean }): Promise<Works
     createdAt: w.createdAt.toISOString(),
     createdBy: w.createdById ? (userName.get(w.createdById) ?? null) : null,
     deletedAt: w.deletedAt ? w.deletedAt.toISOString() : null,
+    assignees: assignees.get(w.id) ?? [],
   }));
 }
 
