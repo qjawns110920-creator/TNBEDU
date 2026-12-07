@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = {
-  rows: [] as { id: string; number?: number; problemLatex: string; answer?: string | null; figureImageId?: string | null }[],
+  rows: [] as {
+    id: string;
+    number?: number;
+    problemLatex: string;
+    answer?: string | null;
+    answerSource?: string | null;
+    solution?: string | null;
+    figureImageId?: string | null;
+  }[],
   updates: [] as { id: string; data: Record<string, unknown> }[],
 };
 vi.mock("@/lib/api-auth", () => ({ requireStaff: async () => ({ id: "t" }) }));
@@ -12,6 +20,10 @@ vi.mock("@/lib/db", () => ({
       updateMany: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         db.updates.push({ id: where.id, data });
         return { count: 1 };
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        db.updates.push({ id: where.id, data });
+        return {};
       }),
     },
   },
@@ -54,10 +66,34 @@ describe("정답지를 따로 올렸을 때", () => {
       { id: "p64", number: 64, problemLatex: "값을 구하시오.", answer: null },
     ];
     const d = await (await fillAnswers(req({ source: "교재A", answers: [{ number: 63, answer: "2" }, { number: 64, answer: "12" }] }))).json();
-    expect(d).toEqual({ filled: 2, matched: 2 });
+    expect(d).toEqual({ filled: 2, solutions: 0, matched: 2 });
     expect(db.updates.map((u) => [u.id, u.data])).toEqual([
       ["p63", { answer: "②", answerSource: "정답지" }],
       ["p64", { answer: "12", answerSource: "정답지" }],
+    ]);
+  });
+  it("해설: 빈 해설·AI 풀이 문제에 넣고, 선생님 정답은 그대로 두고 해설만 채움", async () => {
+    db.rows = [
+      { id: "ai", number: 1, problemLatex: "값을 구하시오.", answer: "5", answerSource: "AI풀이", solution: "AI 풀이" },
+      { id: "t", number: 2, problemLatex: "값을 구하시오.", answer: "7", answerSource: "선생님", solution: null },
+      { id: "keep", number: 3, problemLatex: "값을 구하시오.", answer: "1", answerSource: "정답지", solution: "있던 해설" },
+    ];
+    const d = await (
+      await fillAnswers(
+        req({
+          source: "교재A",
+          answers: [
+            { number: 1, answer: "6", solution: "인쇄 해설1" },
+            { number: 2, answer: "8", solution: "인쇄 해설2" },
+            { number: 3, answer: "1", solution: "인쇄 해설3" },
+          ],
+        })
+      )
+    ).json();
+    expect(d).toEqual({ filled: 1, solutions: 2, matched: 3 });
+    expect(db.updates.map((u) => [u.id, u.data])).toEqual([
+      ["ai", { answer: "6", answerSource: "정답지", solution: "인쇄 해설1" }],
+      ["t", { solution: "인쇄 해설2" }],
     ]);
   });
   it("출처가 없으면 거절", async () => {

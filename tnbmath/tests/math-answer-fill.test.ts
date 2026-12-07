@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agreedAnswer, canAiSolve, fitAnswer, matchPrintedAnswers, parsePrintedAnswers } from "@/lib/math-answer-fill";
+import { agreedAnswer, canAiSolve, fitAnswer, matchPrinted, matchPrintedAnswers, parsePrintedAnswers } from "@/lib/math-answer-fill";
 
 const choice = "다음 값은? ① 1 ② 2 ③ 3 ④ 4 ⑤ 5";
 const free = "$x^2=4$의 양수 해를 구하시오.";
@@ -22,6 +22,32 @@ describe("정답 자동 채우기", () => {
       { number: 5, answer: "⑤" },
     ]);
     expect(parsePrintedAnswers("x")).toEqual([]);
+  });
+  it("해설: 같은 번호가 다음 쪽으로 이어지면 붙이고, 답이 없는 번호는 버림", () => {
+    expect(
+      parsePrintedAnswers([
+        { number: 1, answer: "③", solution: "$a=1$이므로" },
+        { number: 1, solution: "답은 ③" },
+        { number: 2, solution: "답 없는 해설" },
+        { number: 3, answer: "12" },
+      ])
+    ).toEqual([
+      { number: 1, answer: "③", solution: "$a=1$이므로\n답은 ③" },
+      { number: 3, answer: "12" },
+    ]);
+  });
+  it("번호로 맞출 때 해설도 함께", () => {
+    const m = matchPrinted(
+      [
+        { key: "a", number: 1, problemLatex: free },
+        { key: "b", number: 2, problemLatex: choice },
+      ],
+      [
+        { number: 1, answer: "2", solution: "$x=\\pm 2$ 중 양수" },
+        { number: 2, answer: "7", solution: "버려질 해설" },
+      ]
+    );
+    expect([...m]).toEqual([["a", { answer: "2", solution: "$x=\\pm 2$ 중 양수" }]]);
   });
   it("객관식은 원문자로", () => {
     expect(fitAnswer("3", choice)).toBe("③");

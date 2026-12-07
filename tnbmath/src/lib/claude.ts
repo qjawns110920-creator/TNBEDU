@@ -182,18 +182,20 @@ export async function extractMathProblems(input: {
   · 쪽에 인쇄된 정답만 옮긴다. 직접 풀어서 채우지 않는다. 해설만 있으면 해설에 표시된 최종 답(예: "정답 ③", "∴ 12")을 적는다.
   · 객관식은 ①~⑤ 원문자로, 주관식은 최종 답만(수식은 $ 없이 LaTeX).
   · 번호가 분명하지 않은 답은 적지 않는다.
+  · 해설(풀이)이 인쇄돼 있으면 그 문항의 solution에 그대로 옮긴다(수식은 $...$, 위 LaTeX 규칙 그대로). 문제 본문을 다시 적지는 않는다. 해설이 없으면 solution 생략.
+  · 쪽 맨 위에 이전 쪽에서 이어진 해설이 있고 번호를 알 수 있으면 그 번호로 solution만 적는다(answer 생략).
 - 문제 쪽이면 answers는 생략한다.
-${hint?.answerKey ? `- 이 쪽은 '정답 및 해설' 파일의 한 쪽이다. 해설에 문제가 다시 실려 있어도 problems는 빈 배열로 두고 answers만 적는다.` : ""}
+${hint?.answerKey ? `- 이 쪽은 '정답 및 해설' 파일의 한 쪽이다. 해설에 문제가 다시 실려 있어도 problems는 빈 배열로 두고 answers(정답과 인쇄된 해설)만 적는다.` : ""}
 ${hint?.grade ? `- 학년 힌트: ${hint.grade}` : ""}
 ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
 반드시 아래 JSON만 출력(다른 텍스트 금지):
-{"problems":[{"number":1,"problemLatex":"...","solution":"...","unit":"...","difficulty":"중","box":[60,120,480,430],"figureBox":[120,260,420,400]}],"answers":[{"number":63,"answer":"③"}]}`;
+{"problems":[{"number":1,"problemLatex":"...","solution":"...","unit":"...","difficulty":"중","box":[60,120,480,430],"figureBox":[120,260,420,400]}],"answers":[{"number":63,"answer":"③","solution":"..."}]}`;
 
   const parsed = await askJson(
     "mathExtract",
     {
       model: AI_MODEL,
-      max_tokens: 8192,
+      max_tokens: hint?.answerKey ? 16000 : 8192, // 해설까지 옮기면 답이 길어짐
       messages: [{ role: "user", content: [mediaBlock, { type: "text", text: instruction }] }],
     },
     "문제 인식 결과를 파싱할 수 없습니다."
@@ -294,5 +296,5 @@ export async function classifyMathTypes(system: string, user: string): Promise<u
 
 // 문제은행 정답 채우기용 풀이(같은 글을 두 번 따로 보내 답이 같을 때만 쓴다). 글은 math-variant의 buildSolvePrompt
 export async function solveForAnswers(prompt: string): Promise<unknown> {
-  return askJson("autoAnswer", { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] }, "풀이 결과를 읽지 못했어요.");
+  return askJson("autoAnswer", { model: AI_MODEL, max_tokens: 12000, messages: [{ role: "user", content: prompt }] }, "풀이 결과를 읽지 못했어요.");
 }
