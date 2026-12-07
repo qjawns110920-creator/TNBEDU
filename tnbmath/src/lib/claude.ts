@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db";
 import type { AiKind } from "@/lib/ai-cost";
 import { sanitizeSvg } from "@/lib/figure-svg";
+import { FIGURE_SPEC_GUIDE, parseFigureSpec, renderFigure } from "@/lib/figure-spec";
 import { parsePrintedAnswers, type PrintedAnswer } from "@/lib/math-answer-fill";
 
 const client = new Anthropic({
@@ -219,15 +220,72 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
   return { problems, answers: parsePrintedAnswers(parsed.answers) };
 }
 
-// 문제 그림(잘라 낸 원본 이미지)을 보고 인쇄용 깨끗한 SVG로 새로 그린다.
-// 답은 JSON이 아니라 SVG 글자 그대로 받는다(따옴표가 많아 JSON으로 감싸면 자주 깨짐).
-// 돌려주기 전에 sanitizeSvg로 허용된 도형·글자만 남긴다. 2번 해도 못 쓰면 오류.
-export async function redrawFigure(input: {
+interface RedrawInput {
   base64: string;
   mediaType: "image/png" | "image/jpeg";
   problemLatex?: string;
   note?: string;
-}): Promise<string> {
+}
+
+// 문제 그림(잘라 낸 원본 이미지)을 보고 인쇄용 깨끗한 SVG로 새로 그린다.
+// 1) 설계도 방식(먼저): AI는 축 범위·함수식·점 좌표·이름만 적고, 그리기는 figure-spec.ts가 한다
+//    → 곡선이 식대로 정확하고 모든 그림의 선·글자·화살표 모양이 같다. 설계도가 틀리면 이유를 알려 주고 한 번 더.
+// 2) 그래도 못 쓰면 예전 방식(AI가 SVG를 직접 그림)으로 그린다.
+export async function redrawFigure(input: RedrawInput): Promise<string> {
+  try {
+    const svg = await redrawBySpec(input);
+    if (svg) return svg;
+  } catch (e) {
+    console.warn("설계도 방식 실패, 예전 방식으로 그림:", e);
+  }
+  return redrawBySvg(input, 1); // 시간 제한(120초) 안에 끝나게 예전 방식은 한 번만
+}
+
+async function redrawBySpec(input: RedrawInput): Promise<string | null> {
+  const base = `이 이미지는 한국 고등학교 수학 문제에 딸린 그림(그래프·도형·표)입니다. 이 그림을 시험지에 다시 인쇄하려고 합니다.
+이미지 가장자리에 문제 글이나 선지가 조금 잘려 들어와 있으면 그것은 그림이 아니므로 무시한다.
+${input.problemLatex ? `참고용 문제 본문(그래프 식·좌표·길이 확인용. 그림에 없는 내용을 더 그리지는 말 것):\n${input.problemLatex.slice(0, 2000)}\n` : ""}${
+    input.note ? `선생님 요청(가장 우선): ${input.note.slice(0, 500)}\n` : ""
+  }
+${FIGURE_SPEC_GUIDE}`;
+  let feedback = "";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const message = await client.messages.create({
+      model: AI_MODEL,
+      max_tokens: 6000,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: input.mediaType, data: input.base64 } },
+            { type: "text", text: base + feedback },
+          ],
+        },
+      ],
+    });
+    await logUsage("figureRedraw", message);
+    const block = message.content.find((b) => b.type === "text");
+    const text = block?.type === "text" ? block.text : "";
+    const m = text.match(/```(?:json)?\s*([\s\S]*?)```/) || text.match(/\{[\s\S]*\}/);
+    let raw: unknown = null;
+    try {
+      raw = m ? JSON.parse((m[1] ?? m[0]).replace(/^\s*\/\/.*$/gm, "")) : null;
+    } catch {
+      raw = null;
+    }
+    const parsed = raw ? parseFigureSpec(raw) : { error: "JSON을 읽지 못했어요" };
+    if ("spec" in parsed) {
+      const svg = sanitizeSvg(renderFigure(parsed.spec));
+      if (svg) return svg;
+      feedback = "\n\n지난 설계도로 그림을 만들지 못했어요. 형식을 지켜 다시 적어 주세요.";
+    } else {
+      feedback = `\n\n지난 설계도의 문제: ${parsed.error}. 고쳐서 다시 적어 주세요.`;
+    }
+  }
+  return null;
+}
+
+async function redrawBySvg(input: RedrawInput, attempts = 2): Promise<string> {
   const instruction = `이 이미지는 한국 고등학교 수학 문제에 딸린 그림(그래프·도형·표)입니다. 이 그림을 시험지에 인쇄할 깨끗한 SVG로 새로 그리세요.
 ${input.problemLatex ? `참고용 문제 본문(그래프 식·길이·각도 확인용. 그림에 없는 내용을 더 그리지는 말 것):\n${input.problemLatex.slice(0, 2000)}\n` : ""}
 그리는 규칙
@@ -241,7 +299,7 @@ ${input.problemLatex ? `참고용 문제 본문(그래프 식·길이·각도 �
 - 쓸 수 있는 태그: svg, g, defs, marker, line, polyline, polygon, path, circle, ellipse, rect, text, tspan. style 태그·class·foreignObject·image·script는 쓰지 않는다(속성으로 직접 지정).
 ${input.note ? `- 선생님 요청(가장 우선): ${input.note.slice(0, 500)}\n` : ""}SVG 하나만 출력한다(<svg 로 시작해 </svg>로 끝남, 설명 글 금지).`;
 
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const message = await client.messages.create({
       model: AI_MODEL,
       max_tokens: 12000,

@@ -13,7 +13,7 @@ const ATTRS = new Set([
   "viewBox", "width", "height", "xmlns", "preserveAspectRatio",
   "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "d", "points", "dx", "dy",
   "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap",
-  "stroke-linejoin", "stroke-opacity", "opacity", "transform",
+  "stroke-linejoin", "stroke-opacity", "opacity", "transform", "paint-order",
   "font-size", "font-family", "font-style", "font-weight", "text-anchor", "dominant-baseline", "baseline-shift",
   "id", "marker-start", "marker-mid", "marker-end", "markerWidth", "markerHeight", "refX", "refY", "orient", "markerUnits",
 ]);

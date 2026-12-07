@@ -323,9 +323,10 @@ export default function MathBankPage() {
             unit: p.unit ?? null,
             difficulty: p.difficulty ?? null,
             crop: p.box ? cropToJpeg(canvas, p.box) : null,
-            // 그림 좌표는 몇 % 빗나갈 수 있음: 여유가 작으면 그림이 잘리고 크면 주변 글자가 들어온다 → 2%로 절충,
+            // 그림 좌표는 몇 % 빗나갈 수 있음: 여유가 작으면 그림이 잘리고 크면 주변 글자가 들어온다 → 2%로 절충하고
+            // 가장자리에 딸려 온 문제 글 줄은 픽셀로 찾아 뗀다(figure-trim.ts),
             // 어긋나면 저장 후 목록의 "그림 다시 자르기"로 바로잡는다
-            figure: p.figureBox ? cropToJpeg(canvas, p.figureBox, 0.02) : null,
+            figure: p.figureBox ? cropToJpeg(canvas, p.figureBox, 0.02, 1200, true) : null,
             checked: true,
           }));
           // 이미 은행에 있는 문제는 경고를 달고 처음부터 고르지 않은 상태로 둔다
