@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { figureBounds, figureRows, type InkRows } from "@/lib/figure-trim";
+import { figureBounds, figureRows, figureRowsAround, type InkRows } from "@/lib/figure-trim";
 
 // 가로 400px 그림을 줄 단위로 흉내 낸다: [시작 y, 끝 y(포함), 왼쪽 x, 오른쪽 x]
 function ink(h: number, blocks: [number, number, number, number][]): InkRows {
@@ -77,5 +77,26 @@ describe("그림만 남기기(글 줄·선지 줄 떼기)", () => {
     expect(b.left).toBeLessThanOrEqual(120);
     expect(b.right).toBeGreaterThan(280);
     expect(b.right).toBeLessThanOrEqual(292);
+  });
+
+  describe("AI가 그림 위치를 빗나가게 짚었을 때(문제 전체 높이에서 찾기)", () => {
+    // 문제 글 2줄 + 사다리꼴(80~380) + 이름표(386~400) + 아래 구분선(470)
+    const page = ink(500, [[0, 20, 10, 390], [34, 54, 10, 300], [80, 380, 100, 300], [386, 400, 90, 310], [470, 471, 0, 399]]);
+
+    it("그림 아래쪽만 잡혔어도(사다리꼴 밑변만) 그림 전체를 찾는다", () => {
+      const r = figureRowsAround(page, O, 350, 480)!;
+      expect(r[0]).toBeGreaterThan(54);
+      expect(r[0]).toBeLessThanOrEqual(80);
+      expect(r[1]).toBeGreaterThan(400); // 이름표 포함
+      expect(r[1]).toBeLessThan(470); // 구분선은 뺌
+    });
+
+    it("그림 위쪽만 잡혀도 같은 결과", () => {
+      expect(figureRowsAround(page, O, 40, 150)).toEqual(figureRowsAround(page, O, 350, 480));
+    });
+
+    it("짚은 곳에 그림 본체가 없으면 null(기존 방식으로)", () => {
+      expect(figureRowsAround(page, O, 0, 60)).toBeNull();
+    });
   });
 });
