@@ -1,11 +1,15 @@
-// 잘라 낸 그림 가장자리에 딸려 온 "문제 글 줄"을 찾아 떼어 낸다(픽셀 계산만, AI 호출 없음).
-// AI가 쪽 전체에서 짚은 그림 위치는 몇 % 빗나가서, 그림 바로 위의 문제 글 한두 줄이 같이 잘려 오곤 한다.
+// 잘라 낸 그림에서 "그림만" 남기고 딸려 온 문제 글 줄·선지 줄을 떼어 낸다(픽셀 계산만, AI 호출 없음).
+// AI가 쪽 전체에서 짚은 그림 위치는 몇 % 빗나가서, 그림 위의 문제 글·아래의 선지가 같이 잘려 오곤 한다.
 //
 // 방법: 가로줄마다 검은 점(잉크) 수를 세어, 빈 줄로 나뉜 "덩어리"를 만든다.
-//  - 위쪽 가장자리 덩어리가 얇고(글자 한 줄 높이 이하) 가로로 넓게 퍼져 있으면 글 줄로 보고 뗀다.
-//    (그래프 위의 "y" 같은 짧은 이름표는 폭이 좁아 남는다)
-//  - 아래쪽은 x축 눈금 숫자 줄을 잘못 떼지 않게 더 엄격하게: 아주 넓고, 그림과 간격이 클 때만.
-//  - 떼고 나서 남는 것 중에 글 줄보다 큰 덩어리(진짜 그림)가 없으면 아무것도 떼지 않는다.
+//  1) 가장 키가 큰 덩어리 = 그림 본체(축·곡선·도형은 이어져 있어 키가 크다).
+//  2) 본체에서 위·아래로 한 덩어리씩 넓혀 가며 붙일지 정한다.
+//     - 바로 붙어 있으면(작은 빈칸) 그림의 일부: 'O', 'y', 꼭짓점 이름, x축 눈금 숫자 등
+//     - 키가 큰 덩어리면 그림의 다른 부분
+//     - 폭이 아주 좁은 이름표('y' 하나 등)는 조금 더 떨어져 있어도 붙인다
+//     - 그 밖의 얇은 줄이 큰 빈칸 너머에 있으면 = 문제 글 / 선지 → 거기서 멈추고 그 너머는 모두 버린다
+//  3) 남은 줄들의 잉크 좌우 끝에 맞춰 양옆 빈 여백도 줄인다.
+//  글 줄만 있고 그림 본체가 없으면(표가 낮은 경우 등) 아무것도 떼지 않는다.
 
 export interface InkRows {
   count: number[]; // 가로줄마다 잉크 점 수
@@ -17,7 +21,7 @@ export interface InkRows {
 export interface TrimOptions {
   lineMaxH: number; // 글 한 줄로 볼 수 있는 최대 높이(px)
   minGap: number; // 덩어리를 나누는 빈 줄 최소 높이(px)
-  bottomGap: number; // 아래쪽 글 줄을 뗄 때 필요한 간격(px)
+  attachGap: number; // 이보다 가까운 덩어리는 그림에 붙은 것으로 본다(px)
 }
 
 interface Seg {
@@ -27,8 +31,10 @@ interface Seg {
   right: number;
 }
 
+const noiseOf = (width: number) => Math.max(1, Math.round(width * 0.002));
+
 function segments(ink: InkRows, minGap: number): Seg[] {
-  const noise = Math.max(1, Math.round(ink.width * 0.002));
+  const noise = noiseOf(ink.width);
   const segs: Seg[] = [];
   let cur: Seg | null = null;
   let blank = 0;
@@ -58,21 +64,69 @@ export function figureRows(ink: InkRows, o: TrimOptions): [number, number] {
   const all = segments(ink, o.minGap);
   const full: [number, number] = [0, ink.count.length];
   if (all.length < 2) return full;
-  let a = 0;
-  let b = all.length - 1;
-  while (a < b && height(all[a]) <= o.lineMaxH && spread(all[a], ink.width) >= 0.25) a++;
-  while (
-    b > a &&
-    height(all[b]) <= o.lineMaxH &&
-    spread(all[b], ink.width) >= 0.6 &&
-    all[b].top - all[b - 1].bottom - 1 >= o.bottomGap
-  )
-    b--;
-  const kept = all.slice(a, b + 1);
-  if (!kept.some((s) => height(s) > o.lineMaxH)) return full; // 진짜 그림이 안 남으면 그대로
+  let core = 0;
+  all.forEach((s, i) => {
+    if (height(s) > height(all[core])) core = i;
+  });
+  if (height(all[core]) <= o.lineMaxH) return full; // 그림 본체가 없으면 그대로
+
+  const belongs = (s: Seg, gap: number) =>
+    gap < o.attachGap || // 바로 붙어 있음
+    height(s) > o.lineMaxH || // 그림의 다른 부분
+    (spread(s, ink.width) < 0.12 && gap < o.attachGap * 2); // 좁은 이름표
+  let a = core;
+  while (a > 0 && belongs(all[a - 1], all[a].top - all[a - 1].bottom - 1)) a--;
+  let b = core;
+  while (b < all.length - 1 && belongs(all[b + 1], all[b + 1].top - all[b].bottom - 1)) b++;
   if (a === 0 && b === all.length - 1) return full;
   const pad = Math.max(2, Math.round(o.minGap / 2));
-  return [Math.max(0, all[a].top - pad), Math.min(ink.count.length, all[b].bottom + 1 + pad)];
+  // 뗀 쪽만 줄인다(떼지 않은 쪽은 원래 여백 유지)
+  const top = a > 0 ? Math.max(0, all[a].top - pad) : 0;
+  const bottom = b < all.length - 1 ? Math.min(ink.count.length, all[b].bottom + 1 + pad) : ink.count.length;
+  return [top, bottom];
+}
+
+// 세로 범위 [top, bottom) 안 잉크의 좌우 끝 [left, right)(+여백). 잉크가 없으면 전체 폭
+export function figureCols(ink: InkRows, top: number, bottom: number, pad: number): [number, number] {
+  const noise = noiseOf(ink.width);
+  let l = Infinity;
+  let r = -1;
+  for (let y = top; y < bottom; y++) {
+    if (ink.count[y] <= noise) continue;
+    l = Math.min(l, ink.left[y]);
+    r = Math.max(r, ink.right[y]);
+  }
+  if (r < 0) return [0, ink.width];
+  return [Math.max(0, l - pad), Math.min(ink.width, r + 1 + pad)];
+}
+
+// 그림만 남길 네모 {top,bottom,left,right}(px, bottom/right 미포함)
+export function figureBounds(ink: InkRows, o: TrimOptions) {
+  const [top, bottom] = figureRows(ink, o);
+  const [left, right] = figureCols(ink, top, bottom, Math.max(4, Math.round(o.minGap)));
+  return { top, bottom, left, right };
+}
+
+// 쪽 높이(px)에 맞춘 기본 기준값(문제지 한 쪽 = 그 높이일 때)
+export function trimOptionsForPage(pageH: number): TrimOptions {
+  return {
+    lineMaxH: pageH * 0.035,
+    minGap: Math.max(3, pageH * 0.005),
+    attachGap: Math.max(6, pageH * 0.009),
+  };
+}
+
+// 쪽 높이를 모를 때(이미 잘라 둔 문제 이미지): 이미지 안 글 줄의 높이를 재서 기준값을 정한다.
+// 쪽 기준값(trimOptionsForPage)은 글 줄 높이의 약 2.8배 / 0.4배 / 0.75배와 같다(약 10pt 시험지 기준).
+export function trimOptionsFromText(ink: InkRows): TrimOptions | null {
+  const lines = segments(ink, 3)
+    .filter((s) => spread(s, ink.width) >= 0.3)
+    .map(height)
+    .filter((h) => h >= 6)
+    .sort((x, y) => x - y);
+  if (!lines.length) return null;
+  const line = lines[Math.floor((lines.length - 1) / 2)]; // 글 줄이 그림보다 많지 않아도 작은 쪽을 고른다
+  return { lineMaxH: line * 2.8, minGap: Math.max(3, line * 0.4), attachGap: Math.max(6, line * 0.75) };
 }
 
 // 이미지 픽셀(RGBA)에서 가로줄별 잉크 정보를 센다

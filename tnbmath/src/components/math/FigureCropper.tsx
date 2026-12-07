@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { figureBounds, inkRows, trimOptionsForPage, trimOptionsFromText } from "@/lib/figure-trim";
 
 // 원본 문제 이미지 위에서 드래그로 그림 영역을 골라 다시 자르기(또는 새로 넣기)
 export default function FigureCropper({
@@ -34,6 +35,33 @@ export default function FigureCropper({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  // 원본 이미지 픽셀에서 그래프·도형 본체를 찾아 네모를 잡는다(위 문제 글·아래 선지 줄 제외)
+  function autoFit(quiet = false) {
+    const img = imgRef.current;
+    if (!img || !img.naturalWidth) return;
+    try {
+      const c = document.createElement("canvas");
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      const ctx = c.getContext("2d")!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0);
+      const px = ctx.getImageData(0, 0, c.width, c.height);
+      const ink = inkRows(px.data, px.width, px.height);
+      const b = figureBounds(ink, trimOptionsFromText(ink) ?? trimOptionsForPage(c.width * 3));
+      if (b.top === 0 && b.bottom === c.height) {
+        // 위아래로 뗄 글 줄을 못 찾음 = 그림을 구분하지 못함
+        if (!quiet) setError("그림을 자동으로 찾지 못했어요. 마우스로 끌어 네모를 그려 주세요.");
+        return;
+      }
+      setError("");
+      setRect({ x0: b.left / c.width, y0: b.top / c.height, x1: b.right / c.width, y1: b.bottom / c.height });
+    } catch {
+      if (!quiet) setError("자동 맞추기를 할 수 없어요. 마우스로 끌어 네모를 그려 주세요.");
+    }
+  }
 
   async function save() {
     if (!rect || !imgRef.current) return;
@@ -92,7 +120,9 @@ export default function FigureCropper({
             ✕
           </button>
         </div>
-        <p className="text-sm text-gray-600">원본에서 그림·그래프·표가 들어가도록 마우스로 끌어 네모를 그리세요.</p>
+        <p className="text-sm text-gray-600">
+          열면 그림 위치를 자동으로 잡아 둡니다(초록 네모). 맞으면 저장하고, 다르면 마우스로 끌어 다시 그리세요.
+        </p>
         <div className="relative inline-block select-none touch-none cursor-crosshair border border-gray-200">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -100,6 +130,7 @@ export default function FigureCropper({
             src={`/api/math-images/${cropImageId}`}
             alt="원본 문제"
             draggable={false}
+            onLoad={() => autoFit(true)}
             className="block max-w-full max-h-[60vh]"
             onPointerDown={(e) => {
               (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -118,6 +149,12 @@ export default function FigureCropper({
         </div>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+          <button
+            onClick={() => autoFit()}
+            className="mr-auto px-4 py-2 text-sm rounded-lg border border-emerald-700 text-emerald-800 hover:bg-emerald-50"
+          >
+            자동 맞추기
+          </button>
           <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600">
             취소
           </button>

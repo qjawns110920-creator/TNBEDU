@@ -1,7 +1,7 @@
 // 브라우저 전용: 업로드한 PDF/이미지를 쪽 단위 캔버스로 만들고, 쪽 안의 영역을 잘라 JPEG로.
 // (서버로는 쪽 이미지를 한 장씩 보내 인식 → 큰 교재도 뒤쪽 문제가 잘리지 않음)
 
-import { figureRows, inkRows } from "./figure-trim";
+import { figureBounds, inkRows, trimOptionsForPage } from "./figure-trim";
 
 const PAGE_WIDTH = 1600; // 인식용 쪽 이미지 폭(px). 수식 판독에 충분하면서 요청 크기는 작게.
 
@@ -84,28 +84,31 @@ export function cropToJpeg(
   box: [number, number, number, number],
   pad = 0.015,
   maxWidth = 1200,
-  trimText = false // 그림 자르기: 가장자리에 딸려 온 문제 글 줄을 뗀다(figure-trim.ts)
+  trimText = false // 그림 자르기: 그림만 남기고 딸려 온 문제 글·선지 줄을 뗀다(figure-trim.ts)
 ): EncodedImage {
   const [x0, y0, x1, y1] = box;
-  const left = Math.max(0, (x0 - pad) * c.width);
+  let left = Math.max(0, (x0 - pad) * c.width);
   let top = Math.max(0, (y0 - pad) * c.height);
-  const right = Math.min(c.width, (x1 + pad) * c.width);
+  let right = Math.min(c.width, (x1 + pad) * c.width);
   let bottom = Math.min(c.height, (y1 + pad) * c.height);
-  const w = Math.max(1, right - left);
-  if (trimText && bottom - top > 4) {
+  if (trimText && bottom - top > 4 && right - left > 4) {
     try {
-      const px = c.getContext("2d")!.getImageData(Math.round(left), Math.round(top), Math.round(w), Math.round(bottom - top));
-      const [t, b] = figureRows(inkRows(px.data, px.width, px.height), {
-        lineMaxH: c.height * 0.035,
-        minGap: Math.max(3, c.height * 0.005),
-        bottomGap: c.height * 0.015,
-      });
-      bottom = top + b;
-      top = top + t;
+      const px = c
+        .getContext("2d")!
+        .getImageData(Math.round(left), Math.round(top), Math.round(right - left), Math.round(bottom - top));
+      // 그래프 본체만 남기고 위·아래 문제 글·선지 줄과 양옆 빈 여백을 뗀다
+      const b = figureBounds(inkRows(px.data, px.width, px.height), trimOptionsForPage(c.height));
+      const l0 = Math.round(left);
+      const t0 = Math.round(top);
+      left = l0 + b.left;
+      right = l0 + b.right;
+      bottom = t0 + b.bottom;
+      top = t0 + b.top;
     } catch {
       // 픽셀을 못 읽으면(브라우저 제한 등) 그대로 자른다
     }
   }
+  const w = Math.max(1, right - left);
   const h = Math.max(1, bottom - top);
   const scale = Math.min(1, maxWidth / w);
   const out = canvasOf(w * scale, h * scale);
