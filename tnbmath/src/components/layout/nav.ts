@@ -28,6 +28,7 @@ export const NAV_SECTIONS: NavSection[] = [
     key: "class",
     label: "수업",
     items: [
+      { href: "/lessons", label: "학생별 학습" },
       { href: "/assignments", label: "숙제 관리" },
       { href: "/review", label: "채점 확인" },
       { href: "/placement", label: "입학테스트" },
