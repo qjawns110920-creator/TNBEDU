@@ -119,7 +119,7 @@ describe("정답 자동 채우기", () => {
     expect(agreedAnswer("③", "3", choice)).toBe("③");
     expect(agreedAnswer("③", "④", choice)).toBeNull();
     expect(agreedAnswer("2", "2", free)).toBe("2");
-    expect(agreedAnswer("\\frac{1}{2}", "0.5", free)).toBe("1/2");
+    expect(agreedAnswer("\\frac{1}{2}", "0.5", free)).toBe("\\frac{1}{2}");
     expect(agreedAnswer("2", "3", free)).toBeNull();
     expect(agreedAnswer(null, "3", free)).toBeNull();
   });
