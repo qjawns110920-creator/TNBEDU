@@ -90,6 +90,34 @@ describe("픽셀 우선 그림 찾기", () => {
     expect(r.box!.top).toBeGreaterThan(130);
   });
 
+  it("원장님 사진: 조건 (가)(나) 네모 칸·<보기> 칸·번호 옆 세로 막대에 묶인 글은 그림으로 넣지 않는다", () => {
+    // 글 줄 = 글자(작은 네모)가 띄엄띄엄 늘어선 줄
+    const text = (t: number, l: number, r: number) => {
+      const out: [number, number, number, number][] = [];
+      for (let x = l; x + 8 <= r; x += 12) out.push([t, t + 11, x, x + 8]);
+      return out;
+    };
+    // 왼쪽 세로 막대(문제 번호 옆) + 글 줄 + 테두리 상자 안 글 3줄 + 아래 글 줄 → 막대 때문에 한 덩어리가 된다
+    const boxed = page(W, 400, [
+      [0, 330, 10, 12], // 세로 막대
+      ...text(10, 40, 360), ...text(30, 40, 360),
+      ...frame(60, 200, 40, 370), // 조건 네모 칸
+      ...text(80, 60, 340), ...text(110, 60, 330), ...text(150, 60, 300),
+      ...text(230, 40, 360), ...text(250, 40, 300),
+    ]);
+    expect(locateFigure(boxed, W, 400, O, null)).toEqual({ box: null, issues: [] });
+    // 막대 없이 테두리 상자 안 글만(<보기> 칸)
+    const bogi = page(W, 300, [...frame(10, 200, 20, 380), ...text(30, 150, 250), ...text(60, 40, 360), ...text(90, 40, 340), ...text(120, 40, 350), ...text(150, 40, 300)]);
+    expect(locateFigure(bogi, W, 300, O, null)).toEqual({ box: null, issues: [] });
+  });
+
+  it("세로 막대 옆에 진짜 그림(빗변)이 있으면 그대로 그림으로 넣는다", () => {
+    const diag: [number, number, number, number][] = [];
+    for (let y = 60; y <= 260; y++) diag.push([y, y, 100 + Math.round((y - 60) * 0.8), 102 + Math.round((y - 60) * 0.8)]);
+    const fig = page(W, 400, [[0, 330, 10, 12], ...Array.from({ length: 26 }, (_, k) => [10, 21, 40 + k * 12, 48 + k * 12] as [number, number, number, number]), ...diag, [258, 260, 100, 262]]);
+    expect(locateFigure(fig, W, 400, O, null).issues).toContain("ai_missed");
+  });
+
   it("AI는 그림 없다는데 애매한 크기의 덩어리면 넣지 않고 ai_maybe만", () => {
     const mid = page(W, 300, [[0, 20, 10, 390], ...frame(60, 130, 100, 300)]);
     expect(locateFigure(mid, W, 300, O, null)).toEqual({ box: null, issues: ["ai_maybe"] });

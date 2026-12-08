@@ -291,6 +291,60 @@ function textBlock(ink: InkRows, s: Seg, o: TrimOptions): boolean {
   return pieces >= 3;
 }
 
+// 덩어리가 "테두리·세로 막대에 묶인 글"인가(원장님 사진: 조건 (가)(나) 네모 칸, <보기> 칸, 문제 번호 옆 세로 막대).
+// 곧은 세로선(글 줄 2개 넘게 이어짐)과 곧은 가로선(글 줄 높이 6배 넘게 이어짐)을 지우고 다시 보면,
+// 글은 글 줄 높이 정도의 줄들로 2개 이상 쪼개지고, 그림(곡선·빗변·도형)은 위아래로 이어진 채 남는다.
+function framedText(data: Uint8ClampedArray, width: number, dark: number, s: Seg, line: number, o: TrimOptions): boolean {
+  const l = Math.max(0, s.left);
+  const r = Math.min(width - 1, s.right);
+  const h = height(s);
+  const w = r - l + 1;
+  if (w <= 0 || h <= 0) return false;
+  const on = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = ((s.top + y) * width + l + x) * 4;
+      if ((data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10 < dark) on[y * w + x] = 1;
+    }
+  const off = new Uint8Array(w * h);
+  const vMin = Math.max(8, Math.round(line * 2.2));
+  for (let x = 0; x < w; x++) {
+    let start = 0;
+    for (let y = 0; y <= h; y++) {
+      if (y < h && on[y * w + x]) continue;
+      if (y - start >= vMin) for (let k = start; k < y; k++) off[k * w + x] = 1;
+      start = y + 1;
+    }
+  }
+  const hMin = Math.max(20, Math.round(line * 6));
+  for (let y = 0; y < h; y++) {
+    let start = 0;
+    for (let x = 0; x <= w; x++) {
+      if (x < w && on[y * w + x]) continue;
+      if (x - start >= hMin) for (let k = start; k < x; k++) off[y * w + k] = 1;
+      start = x + 1;
+    }
+  }
+  const noise = Math.max(1, Math.round(w * 0.002));
+  const runs: number[] = [];
+  let run = 0;
+  for (let y = 0; y <= h; y++) {
+    let n = 0;
+    if (y < h) for (let x = 0; x < w; x++) if (on[y * w + x] && !off[y * w + x]) n++;
+    if (n > noise) run++;
+    else if (run > 0) {
+      runs.push(run);
+      run = 0;
+    }
+  }
+  if (runs.length < 2) return false;
+  // 큰 문제 번호(04)·적분 기호(∫ 위아래 끝값)가 있는 줄은 글 줄 2~3개 높이라, 그 덩어리의 보통 줄 높이 3배까지는 글로 본다.
+  // 그림(곡선·빗변)은 선을 지워도 그보다 훨씬 길게 이어진다.
+  const med = [...runs].sort((x, y) => x - y)[Math.floor((runs.length - 1) / 2)];
+  const limit = Math.max(o.lineMaxH, med * 3);
+  return runs.every((x) => x <= limit);
+}
+
 // 덩어리 상자 안 잉크 비율이 절반을 넘으면 "칠해진 상자"(제목 띠 등)
 function filled(ink: InkRows, s: Seg): boolean {
   let n = 0;
@@ -344,6 +398,8 @@ export function locateFigure(
     const c = all[core];
     const lines = all.filter((s) => !tall(s)).map(height).sort((x, y) => x - y);
     const line = lines.length ? lines[Math.floor((lines.length - 1) / 2)] : o.lineMaxH / 2.8;
+    // 테두리·세로 막대에 묶인 글(조건 칸, <보기> 칸)은 그림이 아니다 → 넣지도, 알리지도 않는다
+    if (tall(c) && framedText(data, width, dark, c, line, o)) return { box: null, issues: [] };
     const figureSized = tall(c) && height(c) > line * 4 && !textBlock(ink, c, o);
     if (!figureSized) return { box: null, issues: tall(c, 1.8) ? ["ai_maybe"] : [] };
     issues.push("ai_missed");
