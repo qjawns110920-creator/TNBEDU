@@ -5,7 +5,7 @@ const choice = "다음 값은? ① 1 ② 2 ③ 3 ④ 4 ⑤ 5";
 const free = "$x^2=4$의 양수 해를 구하시오.";
 
 describe("정답 자동 채우기", () => {
-  it("정답지 목록 정리: 이상한 줄·서로 다른 같은 번호는 버림", () => {
+  it("정답지 목록 정리: 이상한 줄은 버리고, 같은 번호에 다른 답이면 빠른정답(먼저 읽은 답)+확인 필요", () => {
     expect(
       parsePrintedAnswers([
         { number: 1, answer: "③" },
@@ -19,11 +19,12 @@ describe("정답 자동 채우기", () => {
     ).toEqual([
       { number: 1, answer: "③" },
       { number: 2, answer: "12" },
+      { number: 4, answer: "①", answerCheck: true },
       { number: 5, answer: "⑤" },
     ]);
     expect(parsePrintedAnswers("x")).toEqual([]);
   });
-  it("해설: 같은 번호가 다음 쪽으로 이어지면 붙이고, 답이 없는 번호는 버림", () => {
+  it("해설: 같은 번호가 다음 쪽으로 이어지면 붙이고, 답 없는 해설도 남김", () => {
     expect(
       parsePrintedAnswers([
         { number: 1, answer: "③", solution: "$a=1$이므로" },
@@ -33,7 +34,46 @@ describe("정답 자동 채우기", () => {
       ])
     ).toEqual([
       { number: 1, answer: "③", solution: "$a=1$이므로\n답은 ③" },
+      { number: 2, solution: "답 없는 해설" },
       { number: 3, answer: "12" },
+    ]);
+  });
+  it("빠른정답 + 해설: 번호 '09'도 9번, 표기만 다른 답은 같은 답, 값이 다르면 빠른정답 + 확인 필요", () => {
+    // 1~2쪽 해설(해설에 답도 적힘), 3쪽 빠른정답 순서로 읽혀도 빠른정답이 우선
+    const r = parsePrintedAnswers([
+      { number: "09", answer: "x=4, y=6", solution: "$l \\parallel m$이므로 ..." },
+      { number: 10, answer: "$\\frac{1}{2}$", solution: "..." },
+      { number: 11, answer: "3", solution: "선지 3번" },
+      { number: 12, answer: "60 cm^2", solution: "넓이는 ..." },
+      { number: 13, solution: "다음 쪽으로 이어진 해설" },
+      { number: 9, answer: "x=4,y=6" },
+      { number: "10번", answer: "1/2" },
+      { number: 11, answer: "③" },
+      { number: 12, answer: "50 cm^2" },
+      { number: 13, answer: "7" },
+    ]);
+    expect(r).toEqual([
+      { number: 9, answer: "x=4,y=6", solution: "$l \\parallel m$이므로 ..." },
+      { number: 10, answer: "1/2", solution: "..." },
+      { number: 11, answer: "③", solution: "선지 3번" },
+      { number: 12, answer: "50 cm^2", solution: "넓이는 ...", answerCheck: true },
+      { number: 13, answer: "7", solution: "다음 쪽으로 이어진 해설" },
+    ]);
+  });
+  it("답 없이 해설만 있는 번호는 해설만 넣고, 확인 필요 표시는 그대로 전달", () => {
+    const m = matchPrinted(
+      [
+        { key: "a", number: 1, problemLatex: free },
+        { key: "b", number: 2, problemLatex: free },
+      ],
+      [
+        { number: 1, solution: "해설만" },
+        { number: 2, answer: "5", answerCheck: true },
+      ]
+    );
+    expect([...m]).toEqual([
+      ["a", { solution: "해설만" }],
+      ["b", { answer: "5", answerCheck: true }],
     ]);
   });
   it("번호로 맞출 때 해설도 함께", () => {
