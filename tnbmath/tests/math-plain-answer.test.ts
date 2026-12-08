@@ -30,3 +30,14 @@ describe("정답에 섞인 글자용 LaTeX 걷어 내기(원장님 사진: 250\\
     expect(m.get("a")?.answer).toBe("250m");
   });
 });
+
+describe("입력칸: 이미 저장된 250\\text{m}도 깨끗하게 보이기", () => {
+  it("학습지 만들기 정답 칸(주관식)은 걷어 내고, 객관식은 그대로", async () => {
+    const { answerFromStoredValue, normalizeAnswer } = await import("@/lib/math-worksheet");
+    expect(answerFromStoredValue("250\\text{m}", null, "몇 m인가?")).toBe("250m");
+    expect(normalizeAnswer("$60\\,\\text{cm}^2$", null)).toBe("60cm²");
+    expect(normalizeAnswer("\\frac{3}{2}", null)).toBe("\\frac{3}{2}");
+    expect(normalizeAnswer("③", 5)).toBe("③");
+    expect(normalizeAnswer("3번", 5)).toBe("③");
+  });
+});

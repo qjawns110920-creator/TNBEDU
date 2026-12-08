@@ -1,5 +1,7 @@
 // 문제은행 → 학습지 변환에 쓰는 순수 함수들(서버·브라우저 공용)
 
+import { plainAnswer } from "@/lib/math-answer";
+
 const CIRCLES = ["①", "②", "③", "④", "⑤"];
 
 // 문제 본문에 ①~⑤ 선지가 모두 있으면 5지선다 객관식
@@ -30,7 +32,8 @@ function clean(s: string): string {
  */
 export function normalizeAnswer(answer: string, choicesCount: number | null): string {
   const a = answer.trim();
-  if (choicesCount !== 5) return a;
+  // 주관식: 250\text{m} 같은 글자용 LaTeX를 걷어 250m로(입력칸에 깨끗하게 보이고 그대로 저장)
+  if (choicesCount !== 5) return plainAnswer(a);
   const circ = CIRCLES.find((c) => a.includes(c));
   if (circ) return circ;
   const m = a.match(/^\(?([1-5])\)?\s*번?$/);
