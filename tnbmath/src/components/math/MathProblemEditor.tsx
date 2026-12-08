@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import MathText from "@/components/MathText";
 import { answerText } from "@/lib/math-answer";
+import { answerView } from "@/lib/math-answer-view";
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
 import { SOURCE_TYPES } from "@/lib/content-policy";
 import { DIFFICULTIES as DIFFS, normalizeDifficulty } from "@/lib/difficulty";
@@ -189,6 +190,12 @@ export default function MathProblemEditor({
             <label className="block">
               <span className="text-xs text-gray-500">정답 (객관식은 선지 번호, 예: ③)</span>
               <input id="mp-answer" value={answer} onChange={(e) => setAnswer(e.target.value)} className={`${input} mt-1`} />
+              {answer.trim() && (
+                <span className="block text-sm text-gray-700 mt-1" data-testid="answer-preview">
+                  <span className="text-xs text-gray-400 mr-1">미리보기</span>
+                  <MathText text={answerView(answer)} />
+                </span>
+              )}
             </label>
             <label className="block">
               <span className="text-xs text-gray-500">풀이</span>

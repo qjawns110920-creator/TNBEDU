@@ -585,7 +585,7 @@ function SheetRow({
                 value={row.answer}
                 onChange={(e) => onUpdate(index, { answer: e.target.value })}
                 aria-label={`${index + 1}번 정답`}
-                className={`w-24 border rounded px-1.5 py-0.5 ${row.answer.trim() ? "border-gray-300" : "border-red-400 bg-red-50"}`}
+                className={`w-44 border rounded px-1.5 py-0.5 ${row.answer.trim() ? "border-gray-300" : "border-red-400 bg-red-50"}`}
               />
             </label>
             {shown && shown !== row.answer.trim() && <span className="text-emerald-700">→ {shown}</span>}
