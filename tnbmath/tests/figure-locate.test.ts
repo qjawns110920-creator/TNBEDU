@@ -35,10 +35,11 @@ describe("픽셀 우선 그림 찾기", () => {
     expect(r.issues).toContain("moved");
   });
 
-  it("AI가 그림 밑변만 짚어도 그림 전체", () => {
+  it("AI가 그림 밑변만 짚어도 그림 전체(AI 위치가 그림 안이면 넓힌 것이라 확인 표시 없음)", () => {
     const r = locateFigure(P, W, 500, O, { top: 280, bottom: 330, left: 110, right: 290 });
     expect(r.box!.top).toBeLessThanOrEqual(80);
-    expect(r.issues).toContain("moved");
+    expect(r.box!.bottom).toBeGreaterThan(318);
+    expect(r.issues).toEqual([]);
   });
 
   it("그림 옆에 붙은 문제 글 기둥은 가로로 뺀다", () => {
@@ -58,15 +59,46 @@ describe("픽셀 우선 그림 찾기", () => {
     expect(locateFigure(text, W, 200, O, { top: 0, bottom: 60, left: 0, right: 400 })).toEqual({ box: null, issues: ["not_found"] });
   });
 
-  it("AI는 그림 없다는데 큰 덩어리가 있으면 ai_missed(그림은 넣지 않음)", () => {
-    expect(locateFigure(P, W, 500, O, null)).toEqual({ box: null, issues: ["ai_missed"] });
+  it("AI는 그림 없다는데 그림 크기가 확실한 덩어리면 자동으로 넣고 ai_missed 표시", () => {
+    const r = locateFigure(P, W, 500, O, null);
+    expect(r.issues).toEqual(["ai_missed"]);
+    expect(r.box!.top).toBeGreaterThan(54);
+    expect(r.box!.top).toBeLessThanOrEqual(80);
+    expect(r.box!.bottom).toBeGreaterThan(318);
+    expect(r.box!.left).toBeLessThanOrEqual(100);
+    expect(r.box!.right).toBeGreaterThan(300);
     const text = page(W, 200, [[0, 20, 10, 390], [34, 54, 10, 300]]);
     expect(locateFigure(text, W, 200, O, null)).toEqual({ box: null, issues: [] });
   });
 
+  it("AI는 그림 없다는데 애매한 크기의 덩어리면 넣지 않고 ai_maybe만", () => {
+    const mid = page(W, 300, [[0, 20, 10, 390], [60, 130, 100, 300]]);
+    expect(locateFigure(mid, W, 300, O, null)).toEqual({ box: null, issues: ["ai_maybe"] });
+  });
+
+  it("줄 간격이 좁은 글 줄 묶음은 그림으로 넣지 않는다", () => {
+    const lines: [number, number, number, number][] = [];
+    for (let k = 0; k < 9; k++) lines.push([k * 24, k * 24 + 19, 10, 390]); // 글 줄 20px, 빈칸 4px(minGap보다 작음)
+    const dense = page(W, 260, lines);
+    expect(locateFigure(dense, W, 260, O, null)).toEqual({ box: null, issues: ["ai_maybe"] });
+  });
+
+  it("회색으로 스캔된 쪽도 바탕 밝기에 맞춰 그림을 찾는다", () => {
+    const gray = new Uint8ClampedArray(P);
+    for (let i = 0; i < gray.length; i += 4) if (gray[i] === 255) gray[i] = gray[i + 1] = gray[i + 2] = 150;
+    const r = locateFigure(gray, W, 500, O, { top: 90, bottom: 290, left: 110, right: 290 });
+    expect(r.box!.top).toBeGreaterThan(54);
+    expect(r.box!.top).toBeLessThanOrEqual(80);
+    expect(r.box!.bottom).toBeGreaterThan(318);
+    expect(r.box!.bottom).toBeLessThan(360);
+    expect(r.issues).toEqual([]);
+  });
+
   it("그림이 문제 영역 끝에 닿으면 edge", () => {
     const cut = page(W, 300, [[0, 20, 10, 390], [60, 299, 100, 300]]);
-    expect(locateFigure(cut, W, 300, O, { top: 70, bottom: 290, left: 100, right: 300 }).issues).toContain("edge");
+    const r = locateFigure(cut, W, 300, O, { top: 70, bottom: 290, left: 100, right: 300 });
+    expect(r.issues).toContain("edge");
+    expect(r.touch).toEqual({ top: false, bottom: true });
   });
 
   it("원장님 사진: 위 제목 띠 + 그림에 가까운 문제 글 2줄 → 그림만(글·제목 띠 줄줄이 붙지 않음)", () => {

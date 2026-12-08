@@ -1,7 +1,7 @@
 // 브라우저 전용: 이미 저장된 문제 이미지(원본)에서 그림 위치를 자동으로 찾고, 그 영역을 JPEG로 잘라 낸다.
 // '그림 다시 자르기' 창의 자동 맞추기와 '그림 일괄 점검'이 같이 쓴다(AI 호출 없음, figure-trim.ts의 픽셀 계산).
 
-import { figureRows, inkRows, locateFigure, trimOptionsForPage, trimOptionsFromText, type InkRows } from "./figure-trim";
+import { figureRows, inkRows, inkThreshold, locateFigure, trimOptionsForPage, trimOptionsFromText, type InkRows } from "./figure-trim";
 
 // 이미지 안 비율(0~1)
 export interface FitRect {
@@ -20,7 +20,9 @@ function pixels(img: HTMLImageElement): { data: Uint8ClampedArray; ink: InkRows;
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(img, 0, 0);
   const px = ctx.getImageData(0, 0, c.width, c.height);
-  return { data: px.data, ink: inkRows(px.data, px.width, px.height), w: c.width, h: c.height };
+  // 회색으로 스캔된 원본도 바탕 밝기에 맞춰 잉크를 센다
+  const ink = inkRows(px.data, px.width, px.height, inkThreshold(px.data, px.width, px.height));
+  return { data: px.data, ink, w: c.width, h: c.height };
 }
 
 const optionsFor = (ink: InkRows, w: number) => trimOptionsFromText(ink) ?? trimOptionsForPage(w * 3);

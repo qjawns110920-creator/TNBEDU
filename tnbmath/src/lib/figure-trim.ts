@@ -172,6 +172,31 @@ export function trimOptionsFromText(ink: InkRows): TrimOptions | null {
   return { lineMaxH: line * 2.8, minGap: Math.max(3, line * 0.4), attachGap: Math.max(6, line * 0.75) };
 }
 
+// 쪽 바탕 밝기에 맞춘 "잉크" 기준. 흰 종이는 170, 회색으로 스캔된 종이는 바탕보다 70 어두운 것만 잉크로 본다.
+// 바탕 = 점을 고르게 뽑아 밝은 쪽 80% 지점의 밝기(글·그림 잉크는 보통 20%도 안 된다)
+export function inkThreshold(data: Uint8ClampedArray, width: number, h: number): number {
+  const total = width * h;
+  if (!total) return 170;
+  const step = Math.max(1, Math.floor(total / 20000));
+  const hist = new Array(256).fill(0);
+  let n = 0;
+  for (let k = 0; k < total; k += step) {
+    const i = k * 4;
+    hist[Math.round((data[i] * 3 + data[i + 1] * 6 + data[i + 2]) / 10)]++;
+    n++;
+  }
+  let below = 0;
+  let bg = 255;
+  for (let v = 0; v < 256; v++) {
+    below += hist[v];
+    if (below >= n * 0.8) {
+      bg = v;
+      break;
+    }
+  }
+  return Math.max(40, Math.min(170, bg - 70));
+}
+
 // 이미지 픽셀(RGBA)에서 가로줄별 잉크 정보를 센다
 export function inkRows(data: Uint8ClampedArray, width: number, h: number, dark = 170): InkRows {
   const count: number[] = new Array(h).fill(0);
@@ -206,13 +231,15 @@ export type FigureIssue =
   | "not_found" // AI는 그림이 있다는데 픽셀로 그림 덩어리를 못 찾음
   | "moved" // AI 위치와 많이 달라 자동으로 고침
   | "edge" // 문제 영역 끝에 닿음(그림이 더 이어질 수 있음)
-  | "ai_missed"; // AI는 그림 없다는데 그림처럼 보이는 큰 덩어리가 있음
+  | "ai_missed" // AI는 그림 없다는데 그림 크기의 큰 덩어리가 있어 자동으로 넣음
+  | "ai_maybe"; // AI는 그림 없다는데 그림일 수도 있는 덩어리가 있음(넣지는 않음)
 
 export const FIGURE_ISSUE_TEXT: Record<FigureIssue, string> = {
   not_found: "그림을 자동으로 못 찾음",
   moved: "AI가 짚은 위치와 달라 자동으로 고침",
   edge: "그림이 문제 영역 끝에 닿음(잘렸을 수 있음)",
-  ai_missed: "그림이 있는 것 같아요(AI가 놓침)",
+  ai_missed: "AI가 놓친 그림을 자동으로 넣음",
+  ai_maybe: "그림이 있는 것 같아요(AI가 놓침)",
 };
 
 export interface PxBox {
@@ -247,29 +274,49 @@ function colSegments(data: Uint8ClampedArray, width: number, top: number, bottom
   return segs;
 }
 
+// 덩어리가 사실 줄 간격이 좁은 글 줄 묶음인가: 빈 줄(한 줄이라도)로 나눠 보면 모두 글 한 줄 높이 이하로 3개 이상 쪼개진다.
+// 그림은 축·변·세로선이 위아래를 잇고 있어 이렇게 쪼개지지 않는다.
+function textBlock(ink: InkRows, s: Seg, o: TrimOptions): boolean {
+  const noise = noiseOf(ink.width);
+  let pieces = 0;
+  let run = 0;
+  for (let y = s.top; y <= s.bottom + 1; y++) {
+    if (y <= s.bottom && ink.count[y] > noise) run++;
+    else if (run > 0) {
+      if (run > o.lineMaxH) return false;
+      pieces++;
+      run = 0;
+    }
+  }
+  return pieces >= 3;
+}
+
 export function locateFigure(
   data: Uint8ClampedArray,
   width: number,
   h: number,
   o: TrimOptions,
-  hint: PxBox | null
-): { box: PxBox | null; issues: FigureIssue[] } {
-  const ink = inkRows(data, width, h);
+  aiHint: PxBox | null
+): { box: PxBox | null; issues: FigureIssue[]; touch?: { top: boolean; bottom: boolean } } {
+  const dark = inkThreshold(data, width, h);
+  const ink = inkRows(data, width, h, dark);
   const all = segments(ink, o.minGap);
   const tall = (s: Seg, k = 1) => height(s) > o.lineMaxH * k;
   let core = -1;
   const issues: FigureIssue[] = [];
-  if (hint) {
+  let hint: PxBox;
+  if (aiHint) {
+    hint = aiHint;
     // AI 위치와 겹치는 것 중 가장 큰 덩어리, 없으면 가장 가까운 큰 덩어리
     all.forEach((s, i) => {
-      if (!tall(s) || s.bottom < hint.top || s.top >= hint.bottom) return;
+      if (!tall(s) || s.bottom < aiHint.top || s.top >= aiHint.bottom) return;
       if (core < 0 || height(s) > height(all[core])) core = i;
     });
     if (core < 0) {
       let best = Infinity;
       all.forEach((s, i) => {
         if (!tall(s)) return;
-        const d = s.top >= hint.bottom ? s.top - hint.bottom : hint.top - s.bottom;
+        const d = s.top >= aiHint.bottom ? s.top - aiHint.bottom : aiHint.top - s.bottom;
         if (d < best) {
           best = d;
           core = i;
@@ -279,11 +326,19 @@ export function locateFigure(
     }
     if (core < 0) return { box: null, issues: ["not_found"] };
   } else {
-    // AI는 그림이 없다고 함: 아주 큰 덩어리(글 줄 여러 개 높이)가 있으면 알려만 준다
+    // AI는 그림이 없다고 함: 이 영역 글 한 줄 높이의 4배가 넘고 글 줄 묶음이 아닌 덩어리면 그림으로 자동으로 넣는다
+    // (2cm쯤 되는 작은 그림도 잡히게). 그보다 작아도 꽤 크면 알려만 준다.
     all.forEach((s, i) => {
-      if (tall(s, 1.8) && (core < 0 || height(s) > height(all[core]))) core = i;
+      if (core < 0 || height(s) > height(all[core])) core = i;
     });
-    return { box: null, issues: core >= 0 ? ["ai_missed"] : [] };
+    if (core < 0) return { box: null, issues: [] };
+    const c = all[core];
+    const lines = all.filter((s) => !tall(s)).map(height).sort((x, y) => x - y);
+    const line = lines.length ? lines[Math.floor((lines.length - 1) / 2)] : o.lineMaxH / 2.8;
+    const figureSized = tall(c) && height(c) > line * 4 && !textBlock(ink, c, o);
+    if (!figureSized) return { box: null, issues: tall(c, 1.8) ? ["ai_maybe"] : [] };
+    issues.push("ai_missed");
+    hint = { top: c.top, bottom: c.bottom + 1, left: 0, right: width };
   }
 
   const [a, b] = grow(all, core, o, ink.width);
@@ -292,15 +347,18 @@ export function locateFigure(
   const bottom = Math.min(h, all[b].bottom + 1 + pad);
 
   // 가로: 그림 줄 안의 잉크 구간 중 AI 위치와 겹치는 구간만(옆에 붙은 문제 글 기둥은 뺀다). 구간은 통째로.
-  const cols = colSegments(data, width, top, bottom, Math.max(8, Math.round(o.attachGap * 1.5)));
+  const cols = colSegments(data, width, top, bottom, Math.max(8, Math.round(o.attachGap * 1.5)), dark);
   let picked = cols.filter(([l, r]) => r >= hint.left && l < hint.right);
   if (!picked.length) picked = cols;
   const left = Math.max(0, Math.min(...picked.map((c) => c[0])) - pad * 2);
   const right = Math.min(width, Math.max(...picked.map((c) => c[1])) + 1 + pad * 2);
 
-  // AI 위치와 세로로 절반 넘게 어긋나면 "자동으로 고침" 표시
   const overlap = Math.max(0, Math.min(bottom, hint.bottom) - Math.max(top, hint.top));
-  if (!issues.includes("moved") && overlap < (bottom - top) * 0.5) issues.push("moved");
-  if (all[a].top <= 1 || all[b].bottom >= h - 2) issues.push("edge");
-  return { box: { top, bottom, left, right }, issues };
+  // AI 위치와 세로로 거의 안 겹치면 "자동으로 고침" 표시(AI 위치가 그림 안에 다 들어 있으면 고친 게 아니라 넓힌 것)
+  const hintH = Math.max(1, Math.min(hint.bottom, h) - Math.max(hint.top, 0));
+  if (!issues.includes("moved") && !issues.includes("ai_missed") && overlap < Math.min(bottom - top, hintH) * 0.5)
+    issues.push("moved");
+  const touch = { top: all[a].top <= 1, bottom: all[b].bottom >= h - 2 };
+  if (touch.top || touch.bottom) issues.push("edge");
+  return { box: { top, bottom, left, right }, issues, touch };
 }
