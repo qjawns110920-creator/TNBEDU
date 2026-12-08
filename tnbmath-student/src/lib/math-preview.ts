@@ -37,6 +37,9 @@ export function toLatexPreview(raw: string): string {
 // (한글을 수식 글꼴로 그리면 띄어쓰기가 사라진다), 그 밖에는 수식으로.
 export function answerDisplay(v: string): string {
   if (!v) return "";
-  if (v.includes("$") || /[가-힣]/.test(v)) return v;
-  return `$${toLatexPreview(v)}$`;
+  if (v.includes("$") || /[가-힣ㄱ-ㅎ①-⑳]/.test(v)) return v;
+  // 끝에 붙은 단위(256/9cm², 64πcm², 30°, 25%)는 수식 밖 글자로: 수식 글꼴로 그리면 cm가 기울어진다
+  const u = v.match(/^([0-9.+\-*/()√π\s]*[0-9π)])\s*((?:mm|cm|km|m|kg|g|mL|L)(?:²|³)?|°|%)$/);
+  if (u) return `$${toLatexPreview(u[1].trim())}$${u[2]}`;
+  return `$${toLatexPreview(v.replace(/²/g, "^2").replace(/³/g, "^3"))}$`;
 }

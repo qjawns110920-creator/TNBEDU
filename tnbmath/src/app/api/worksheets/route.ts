@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { plainAnswer } from "@/lib/math-answer";
+import { answerText } from "@/lib/math-answer";
 import { classScopeWhere, requireStaff } from "@/lib/api-auth";
 import { loadWorksheetList } from "@/lib/worksheet-list";
 import { isCategory } from "@/lib/worksheet-summary";
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
       items: {
         create: items.map((it) => ({
           number: it.number,
-          answer: it.choicesCount === 5 ? String(it.answer).trim() : plainAnswer(String(it.answer)),
+          answer: it.choicesCount === 5 ? String(it.answer).trim() : answerText(String(it.answer)),
           points: it.points ?? 1,
           choicesCount: it.choicesCount ?? null,
           itemTags:

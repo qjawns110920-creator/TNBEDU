@@ -4,6 +4,7 @@
 // 만들기 → (원본·변형 나란히) 확인 → 저장 / 고쳐서 저장 / 버리기. 저장 전에는 어디에도 남지 않는다.
 import { useEffect, useState } from "react";
 import MathText from "@/components/MathText";
+import { answerView } from "@/lib/math-answer-view";
 import {
   SAVED_CHECK_LABEL,
   VARIANT_CHECK_LABEL,
@@ -165,7 +166,7 @@ export default function VariantPanel({
               <MathText text={c.edit.problemLatex} />
             </div>
             <p className="text-xs text-gray-600">
-              정답: <MathText text={c.edit.answer} />
+              정답: <MathText text={answerView(c.edit.answer)} />
               {c.solvedAnswer && c.check === "mismatch" && <span className="text-red-600"> · 다시 풀어 본 답: {c.solvedAnswer}</span>}
             </p>
             <details className="text-xs">

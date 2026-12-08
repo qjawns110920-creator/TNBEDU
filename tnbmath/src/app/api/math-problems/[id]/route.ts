@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { plainAnswer } from "@/lib/math-answer";
+import { answerText } from "@/lib/math-answer";
 import { requireStaff } from "@/lib/api-auth";
 import { findMathType } from "@/lib/math-types";
 import { SOURCE_TYPES } from "@/lib/content-policy";
@@ -23,7 +23,7 @@ export async function PATCH(
     if (typeof body[f] === "string") data[f] = body[f].trim() || null;
   }
   // 정답에 섞인 \text{m} 같은 글자용 LaTeX는 걷어 내고 저장(①~⑤는 그대로)
-  if (typeof data.answer === "string") data.answer = plainAnswer(data.answer) || null;
+  if (typeof data.answer === "string") data.answer = answerText(data.answer) || null;
   // "새 그림 쓰기" 켜기·끄기: 새 그림이 있을 때만 켤 수 있다
   if (typeof body.useFigureRedraw === "boolean") {
     if (body.useFigureRedraw) {
@@ -36,7 +36,7 @@ export async function PATCH(
   if ("answer" in data) {
     const cur = await prisma.mathProblem.findUnique({ where: { id }, select: { answer: true } });
     // 저장된 값을 걷어 낸 것과 같으면(250\text{m} → 250m) 선생님이 바꾼 게 아니다
-    if ((cur?.answer ? plainAnswer(cur.answer) || null : null) !== data.answer) data.answerSource = data.answer ? "선생님" : null;
+    if ((cur?.answer ? answerText(cur.answer) || null : null) !== data.answer) data.answerSource = data.answer ? "선생님" : null;
   }
   // 난이도는 5단계만(예전 "킬러"는 "최상"으로 저장)
   if (typeof data.difficulty === "string") {

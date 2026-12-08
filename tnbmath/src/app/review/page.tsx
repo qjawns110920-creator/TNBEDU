@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import MathText from "@/components/MathText";
+import { answerView } from "@/lib/math-answer-view";
 import { answerDisplay } from "@/lib/math-preview";
 
 interface Item {
@@ -83,7 +84,7 @@ export default function ReviewPage() {
                 <p className="text-sm">
                   <span className="text-gray-500">정답 </span>
                   <b className="text-emerald-700">
-                    <MathText text={answerDisplay(it.correct)} />
+                    <MathText text={answerView(it.correct)} />
                   </b>
                 </p>
               </div>

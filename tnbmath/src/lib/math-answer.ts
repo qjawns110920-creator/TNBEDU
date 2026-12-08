@@ -9,13 +9,16 @@ export type FreeGrade = "correct" | "wrong" | "review";
 
 // ───────── 글자 정리 ─────────
 
-const UNIT_SUFFIX = /(cm\^?2|cm²|cm\^?3|cm³|mm|cm|km|m\^?2|m²|m|kg|g|l|ml|°|도|개|명|원|번|점|가지|cm\s*)$/i;
+// cm^(2)는 채점 정리(normalizeExpr)가 cm²를 바꾼 모양
+const UNIT_SUFFIX = /((?:mm|cm|km|m)(?:\^\(?[23]\)?|[²³])|mm|cm|km|m|kg|g|l|ml|°|도|개|명|원|번|점|가지|cm\s*)$/i;
 
 // LaTeX·전각 문자·여러 기호를 계산할 수 있는 형태로
 // 정답에 섞인 글자용 LaTeX를 걷어 낸다: 250\text{m} → 250m, 60\,\mathrm{cm}^2 → 60cm², 30^\circ → 30°, $…$ 벗김.
 // 분수·루트 같은 수식 명령은 그대로 둔다(채점이 읽음). 정답을 넣을 때와 채점할 때 모두 쓴다.
 export function plainAnswer(raw: string): string {
   let s = (raw ?? "").trim().replace(/^\$+|\$+$/g, "").trim();
+  // \pi\text{cm} → "\pi cm"(걷어 낸 뒤 \picm로 붙어 깨지지 않게)
+  s = s.replace(/(\\[a-zA-Z]+)\s*(?=\\(?:text|mathrm|textrm|rm|mbox|operatorname)\s*\{)/g, "$1 ");
   for (let i = 0; i < 3; i++) s = s.replace(/\\(?:text|mathrm|textrm|rm|mbox|operatorname)\s*\{([^{}]*)\}/g, "$1");
   s = s
     .replace(/\^\s*\{?\\circ\}?/g, "°")
@@ -29,6 +32,42 @@ export function plainAnswer(raw: string): string {
     .trim();
   // 숫자와 단위 사이 빈칸 정리: "250 m" → "250m"
   return s.replace(/(\d)\s+(mm|cm|km|m|kg|g|mL|L|°|%|원|개|명|번|cm²|m²|cm³|m³)(?![a-zA-Z])/g, "$1$2");
+}
+
+// 입력 칸·저장용 정답: 사람이 손으로 치는 모양으로. \frac{256}{9}\text{cm}^2 → 256/9cm², 64\pi\text{cm}^2 → 64πcm²,
+// 2\sqrt{3} → 2√3, x^{2} → x². 객관식 ①~⑤·한글 답은 그대로. 바꿀 수 없는 수식(\begin{cases} 등)은 명령을 남긴다.
+const SYMBOL: Record<string, string> = {
+  pi: "π", theta: "θ", alpha: "α", beta: "β", infty: "∞", times: "×", div: "÷", cdot: "×", pm: "±",
+  le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", angle: "∠", triangle: "△", circ: "°",
+};
+const SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+const UNIT_TAIL = /^(mm|cm|km|m|kg|g|mL|L)$/;
+export function answerText(raw: string): string {
+  let s = plainAnswer(raw ?? "");
+  if (!/[\\^{}]/.test(s) || /\\begin/.test(s)) return s;
+  s = s.replace(/\\(?:left|right|displaystyle)/g, "");
+  const simple = (x: string) => /^-?[0-9a-zA-Zπ.√²³]+$/.test(x) || /^\(.*\)$/.test(x);
+  for (let i = 0; i < 5; i++) {
+    s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_m, a: string, b: string) => {
+      const [x, y] = [a.trim(), b.trim()];
+      return `${simple(x) ? x : `(${x})`}/${simple(y) ? y : `(${y})`}`;
+    });
+    s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, (_m, a: string) => (simple(a.trim()) && !a.includes("√") ? `√${a.trim()}` : `√(${a.trim()})`));
+  }
+  s = s.replace(/\\sqrt\s*(\d+)/g, "√$1");
+  // \pi, \times … → 기호. 예전에 깨져 저장된 \picm 도 π + cm 로 살린다
+  s = s.replace(/\\([a-zA-Z]+)/g, (m, c: string) => {
+    if (SYMBOL[c]) return SYMBOL[c];
+    const k = Object.keys(SYMBOL).find((key) => c.startsWith(key) && UNIT_TAIL.test(c.slice(key.length)));
+    return k ? SYMBOL[k] + c.slice(k.length) : m;
+  });
+  // 거듭제곱 숫자: x^{2}, cm^2, 5^3 → x², cm², 5³
+  s = s.replace(/\^\{?(\d{1,2})\}?(?![0-9])/g, (_m, d: string) => [...d].map((c) => SUPER[Number(c)]).join(""));
+  if (!s.includes("\\")) s = s.replace(/\{([^{}]*)\}/g, "$1");
+  return s
+    .replace(/\s+/g, " ")
+    .replace(/([\dπ)])\s+(mm|cm|km|m|kg|g|mL|L)(?=[²³]?(?![a-zA-Z]))/g, "$1$2")
+    .trim();
 }
 
 export function normalizeExpr(raw: string): string {
