@@ -68,4 +68,18 @@ describe("픽셀 우선 그림 찾기", () => {
     const cut = page(W, 300, [[0, 20, 10, 390], [60, 299, 100, 300]]);
     expect(locateFigure(cut, W, 300, O, { top: 70, bottom: 290, left: 100, right: 300 }).issues).toContain("edge");
   });
+
+  it("원장님 사진: 위 제목 띠 + 그림에 가까운 문제 글 2줄 → 그림만(글·제목 띠 줄줄이 붙지 않음)", () => {
+    const pg = page(W, 520, [
+      [0, 50, 0, 399], // 쪽 맨 위 초록 제목 띠(꽉 찬 큰 덩어리)
+      [80, 100, 10, 390], // "17 그림과 같이 ..."
+      [110, 130, 10, 330], // "DB=4cm일 때, FD의 ..." (줄 간격 좁음)
+      [140, 420, 120, 300], // 그림(삼각형) — 글 줄과 간격 9px로 가까움
+      [424, 440, 110, 310], // 아래 이름표 A F D B, 8cm 4cm
+    ]);
+    const r = locateFigure(pg, W, 520, O, { top: 150, bottom: 430, left: 120, right: 300 });
+    expect(r.box!.top).toBeGreaterThan(130);
+    expect(r.box!.top).toBeLessThanOrEqual(140);
+    expect(r.box!.bottom).toBeGreaterThan(440);
+  });
 });

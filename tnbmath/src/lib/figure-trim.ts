@@ -60,15 +60,29 @@ const height = (s: Seg) => s.bottom - s.top + 1;
 const spread = (s: Seg, w: number) => (s.right - s.left + 1) / w;
 
 // 본체(core)에서 위·아래로 그림에 속한 덩어리까지 넓힌 [첫 덩어리, 끝 덩어리] 번호
+// 붙이는 규칙(원장님 사진: 문제 글 줄이 그림에 가까워 붙고 → 글 줄끼리 줄줄이 붙고 → 맨 위 제목 띠까지 붙던 문제를 막음)
+//  - 그림의 다른 부분(키 큰 덩어리)은 너무 멀지 않으면 붙인다
+//  - 얇은 덩어리(이름표·눈금 줄)는 "그림 바로 옆"(지금 끝이 키 큰 덩어리)일 때만, 그리고 그림 폭 안에 있을 때만 붙인다
+//    → 그림보다 넓게 뻗은 문제 글 줄은 안 붙고, 얇은 줄에서 얇은 줄로 줄줄이 붙지도 않는다
 function grow(all: Seg[], core: number, o: TrimOptions, width: number): [number, number] {
-  const belongs = (s: Seg, gap: number) =>
-    gap < o.attachGap || // 바로 붙어 있음
-    height(s) > o.lineMaxH || // 그림의 다른 부분
-    (spread(s, width) < 0.12 && gap < o.attachGap * 2); // 좁은 이름표
+  let left = all[core].left;
+  let right = all[core].right;
+  const slack = width * 0.1;
+  const tall = (s: Seg) => height(s) > o.lineMaxH;
+  const within = (s: Seg) => s.left >= left - slack && s.right <= right + slack;
+  const belongs = (s: Seg, gap: number, from: Seg) =>
+    (tall(s) && gap < o.attachGap * 4) || // 그림의 다른 부분
+    (tall(from) && gap < o.attachGap && within(s)) || // 그림에 바로 붙은 이름표·눈금 줄
+    (tall(from) && spread(s, width) < 0.12 && gap < o.attachGap * 2); // 좁은 이름표('y' 하나 등)
+  const take = (s: Seg) => {
+    if (!tall(s)) return;
+    left = Math.min(left, s.left);
+    right = Math.max(right, s.right);
+  };
   let a = core;
-  while (a > 0 && belongs(all[a - 1], all[a].top - all[a - 1].bottom - 1)) a--;
+  while (a > 0 && belongs(all[a - 1], all[a].top - all[a - 1].bottom - 1, all[a])) take(all[--a]);
   let b = core;
-  while (b < all.length - 1 && belongs(all[b + 1], all[b + 1].top - all[b].bottom - 1)) b++;
+  while (b < all.length - 1 && belongs(all[b + 1], all[b + 1].top - all[b].bottom - 1, all[b])) take(all[++b]);
   return [a, b];
 }
 
