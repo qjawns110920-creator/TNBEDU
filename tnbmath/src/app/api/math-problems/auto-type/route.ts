@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
 import { classifyMathTypes } from "@/lib/claude";
-import { autoTypeSystem, autoTypeUser, candidatesFor, normalizeGrade, readAutoTypeAnswer, type AutoTypeProblem } from "@/lib/math-auto-type";
+import { autoTypeSystem, autoTypeUser, candidatesFor, readAutoTypeAnswer, typeGradeFor, type AutoTypeProblem } from "@/lib/math-auto-type";
 
 export const maxDuration = 120;
 
@@ -35,7 +35,8 @@ export async function POST(request: NextRequest) {
   // 같은 학년끼리 묶어 같은 후보 목록으로 묻는다
   const groups = new Map<string, AutoTypeProblem[]>();
   for (const r of rows) {
-    const key = normalizeGrade(r.grade) ?? "?"; // 학년 모르면 한데 묶고, 후보는 단원 이름 글자로 고른다
+    // 단원으로 본 학년(저장된 학년이 단원과 안 맞으면 단원 쪽). 모르면 한데 묶고, 후보는 단원 이름 글자로 고른다
+    const key = typeGradeFor(r) ?? "?";
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
   let updated = 0;
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
     for (let i = 0; i < list.length; i += PER_CALL) {
       const chunk = list.slice(i, i + PER_CALL);
       const hint = chunk.map((c) => `${c.unit ?? ""} ${c.problemLatex.slice(0, 120)}`).join(" ");
-      const cands = candidatesFor(chunk[0].grade, hint, 250);
+      const cands = candidatesFor(typeGradeFor(chunk[0]), hint, 250);
       const allowed = new Set(cands.map((c) => c.code));
       let got = new Map<string, string>();
       try {

@@ -11,6 +11,7 @@ import ProblemCard from "@/components/math/ProblemCard";
 import { SAVED_CHECK_LABEL, VARIANT_KIND_LABEL, canMakeVariant, type SavedVariantCheck, type VariantKind } from "@/lib/math-variant";
 import FigureCropper from "@/components/math/FigureCropper";
 import FigureBulkCheck from "@/components/math/FigureBulkCheck";
+import GradeBulkCheck from "@/components/math/GradeBulkCheck";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
 import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/math/FigureRedrawPanel";
 import MathTypePicker from "@/components/math/MathTypePicker";
@@ -62,6 +63,7 @@ interface ExtractedProblem {
   solution?: string;
   unit?: string;
   difficulty?: string;
+  gradeGuess?: string; // 단원으로 본 학년(서버가 유형코드표로 정함)
   box?: Box | null;
   figureBox?: Box | null;
 }
@@ -86,6 +88,7 @@ interface Draft {
   duplicate?: { id: string; label: string; similarity: number } | null; // 이미 은행에 있는 같은 문제
   answer?: string | null; // 같은 파일의 정답·해설 쪽에서 읽은 정답
   answerCheck?: boolean; // 빠른정답과 해설의 답이 달라 빠른정답으로 넣음(확인 필요)
+  gradeGuess?: string | null; // 단원으로 본 학년. 고른 학년(grade)과 다르면 경고
 }
 
 // 정답·해설 파일에 해설이 하나라도 있었나(없으면 빠른정답만 있는 파일이라 "해설 못 넣음"을 알리지 않는다)
@@ -134,7 +137,7 @@ export default function MathBankPage() {
   // 업로드
   const [source, setSource] = useState("");
   const [sourceType, setSourceType] = useState("기출");
-  const [uploadGrade, setUploadGrade] = useState("고1");
+  const [uploadGrade, setUploadGrade] = useState(""); // "" = 자동(단원으로 학년을 정함)
   const [ingesting, setIngesting] = useState(false);
   const [ingestLog, setIngestLog] = useState("");
   const stopRef = useRef(false);
@@ -213,6 +216,7 @@ export default function MathBankPage() {
   const [variantOpen, setVariantOpen] = useState<Record<string, boolean>>({});
   const [cropping, setCropping] = useState<MathProblem | null>(null);
   const [bulkCheck, setBulkCheck] = useState(false);
+  const [gradeCheck, setGradeCheck] = useState(false);
   const [draftCropping, setDraftCropping] = useState<string | null>(null); // 저장 전 그림 다시 자르기(확인 목록 key)
   const [editing, setEditing] = useState<MathProblem | null>(null);
   // 저장된 문제의 그림 다시 그리기 진행 상태
@@ -349,6 +353,9 @@ export default function MathBankPage() {
             found0.push({
               key: `${Date.now()}-${page}-${i}`,
               ...meta,
+              // 학년: 고르면 그 학년(단원과 다르면 확인 목록에 경고), '자동'이면 단원으로 정한 학년
+              grade: meta.grade || p.gradeGuess || "",
+              gradeGuess: p.gradeGuess ?? null,
               page,
               number: p.number ?? null,
               problemLatex: p.problemLatex,
@@ -652,6 +659,7 @@ export default function MathBankPage() {
             onChange={(e) => setUploadGrade(e.target.value)}
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm"
           >
+            <option value="">학년 자동</option>
             {GRADES.map((g) => (
               <option key={g} value={g}>
                 {g}
@@ -753,6 +761,14 @@ export default function MathBankPage() {
             >
               {drafts.every((d) => d.checked) ? "모두 해제" : "모두 고르기"}
             </button>
+            {drafts.some((d) => d.gradeGuess && d.grade && d.gradeGuess !== d.grade) && (
+              <button
+                onClick={() => setDrafts((list) => list.map((d) => (d.gradeGuess && d.grade !== d.gradeGuess ? { ...d, grade: d.gradeGuess } : d)))}
+                className="text-xs px-2 py-1 rounded bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+              >
+                학년이 단원과 다른 {drafts.filter((d) => d.gradeGuess && d.grade && d.gradeGuess !== d.grade).length}문제 모두 단원 학년으로 바꾸기
+              </button>
+            )}
             <span className="ml-auto flex items-center gap-2">
               <button
                 onClick={() => discardDrafts(false)}
@@ -793,7 +809,24 @@ export default function MathBankPage() {
                   <span className="text-gray-500">
                     {d.page}쪽 #{d.number ?? "?"}
                   </span>
+                  {d.grade ? (
+                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.grade}</span>
+                  ) : (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">학년 모름</span>
+                  )}
                   {d.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.unit}</span>}
+                  {d.gradeGuess && d.grade && d.gradeGuess !== d.grade && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                      학년 확인 필요: 고른 학년은 {d.grade}인데 단원으로 보면 {d.gradeGuess}{" "}
+                      <button
+                        type="button"
+                        className="underline font-medium"
+                        onClick={() => setDrafts((ds) => ds.map((x) => (x.key === d.key ? { ...x, grade: d.gradeGuess! } : x)))}
+                      >
+                        {d.gradeGuess}로 바꾸기
+                      </button>
+                    </span>
+                  )}
                   {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(d.difficulty)}</span>}
                   {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 <MathText text={d.answer} /> (정답지)</span>}
                   {d.answer && d.answerCheck && (
@@ -928,8 +961,15 @@ export default function MathBankPage() {
             </button>
           )}
           <button
-            onClick={() => setBulkCheck(true)}
+            onClick={() => setGradeCheck(true)}
             className="ml-auto text-xs text-gray-500 hover:text-gray-800"
+            title="단원과 학년·유형이 안 맞는 문제(예: 고1로 저장된 중2 문제)를 찾아 한꺼번에 고칩니다"
+          >
+            학년·유형 점검
+          </button>
+          <button
+            onClick={() => setBulkCheck(true)}
+            className="text-xs text-gray-500 hover:text-gray-800"
             title="그림이 비었거나 글이 섞였거나 잘린 문제를 찾아 한꺼번에 고칩니다"
           >
             그림 일괄 점검
@@ -1119,6 +1159,7 @@ export default function MathBankPage() {
         })()}
 
       {bulkCheck && <FigureBulkCheck onClose={() => setBulkCheck(false)} onSaved={load} />}
+      {gradeCheck && <GradeBulkCheck onClose={() => setGradeCheck(false)} onSaved={load} />}
 
       {cropping?.cropImageId && (
         <FigureCropper
