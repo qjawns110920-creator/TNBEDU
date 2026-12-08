@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import type { AiKind } from "@/lib/ai-cost";
 import { sanitizeSvg } from "@/lib/figure-svg";
 import { FIGURE_SPEC_GUIDE, parseFigureSpec, renderFigure } from "@/lib/figure-spec";
-import { parsePrintedAnswers, type PrintedAnswer } from "@/lib/math-answer-fill";
+import { cleanPrinted, parseNumber, type PrintedAnswer } from "@/lib/math-answer-fill";
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -205,7 +205,7 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
   const problems: ExtractedMathProblem[] = raw
     .filter((p: { problemLatex?: string }) => (p.problemLatex ?? "").trim())
     .map((p: ExtractedMathProblem & { box?: unknown; figureBox?: unknown }, i: number) => ({
-      number: typeof p.number === "number" ? p.number : i + 1,
+      number: parseNumber(p.number) ?? i + 1, // "09"·"9번"도 9로
       problemLatex: String(p.problemLatex ?? "").trim(),
       // 정답은 이미지 인식에서 받지 않는다: 시험해 보니 인쇄되지 않은 정답을 스스로 풀어 채우고 틀리기도 함
       // → 채점용 정답은 학습지를 만들 때 선생님이 확인·입력
@@ -217,7 +217,8 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
       box: parseBox(p.box),
       figureBox: parseBox(p.figureBox),
     }));
-  return { problems, answers: parsePrintedAnswers(parsed.answers) };
+  // 쪽마다 합치지 않고 그대로 돌려준다(해설만 있는 줄도). 모든 쪽을 읽은 뒤 브라우저가 번호별로 합친다
+  return { problems, answers: cleanPrinted(parsed.answers) };
 }
 
 interface RedrawInput {

@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   for (const [id, hit] of m) {
     const row = byId.get(id)!;
     const ai = row.answerSource === "AI풀이";
-    const takeAnswer = !row.answer || ai;
+    const takeAnswer = !!hit.answer && (!row.answer || ai);
     const takeSolution = !!hit.solution && (!row.solution?.trim() || ai);
     if (!takeAnswer && !takeSolution) continue;
     await prisma.mathProblem.update({

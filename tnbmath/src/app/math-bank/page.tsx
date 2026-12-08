@@ -85,7 +85,11 @@ interface Draft {
   checked: boolean;
   duplicate?: { id: string; label: string; similarity: number } | null; // 이미 은행에 있는 같은 문제
   answer?: string | null; // 같은 파일의 정답·해설 쪽에서 읽은 정답
+  answerCheck?: boolean; // 빠른정답과 해설의 답이 달라 빠른정답으로 넣음(확인 필요)
 }
+
+// 정답·해설 파일에 해설이 하나라도 있었나(없으면 빠른정답만 있는 파일이라 "해설 못 넣음"을 알리지 않는다)
+const withSolutionRead = (answers: PrintedAnswer[]) => answers.some((a) => a.solution);
 
 // 확인 목록 문제 중 이미 은행에 있는 것을 찾는다. 검사가 실패해도 올리기는 계속한다.
 async function findDuplicates(
@@ -406,7 +410,14 @@ export default function MathBankPage() {
             ds.map((d) => {
               const hit = m.get(d.key);
               // 해설: 문제 쪽에 풀이가 같이 인쇄돼 있었으면 그대로 두고, 없을 때만 해설 쪽 것을 넣는다
-              return hit ? { ...d, answer: hit.answer, solution: d.solution || hit.solution || null } : d;
+              return hit
+                ? {
+                    ...d,
+                    answer: hit.answer ?? d.answer ?? null,
+                    answerCheck: !!hit.answerCheck,
+                    solution: d.solution || hit.solution || null,
+                  }
+                : d;
             })
           );
         const usedNumbers = new Set(uploaded.filter((u) => m.has(u.key)).map((u) => u.number));
@@ -420,9 +431,18 @@ export default function MathBankPage() {
           });
           bankFilled = (await fr.json().catch(() => ({}))).filled ?? 0;
         }
+        // 이번에 올린 문제 중 정답·해설을 못 넣은 번호를 알려 준다(선생님이 바로 찾아 채울 수 있게)
+        const numbered = uploaded.filter((u) => u.number != null);
+        const list = (xs: typeof numbered) => [...new Set(xs.map((u) => u.number))].sort((a, b) => a! - b!).join(", ");
+        const noAnswer = numbered.filter((u) => !m.get(u.key)?.answer);
+        const noSolution = withSolutionRead(answers) ? numbered.filter((u) => !m.get(u.key)?.solution) : [];
+        const checks = numbered.filter((u) => m.get(u.key)?.answerCheck);
         answerNote =
-          ` 정답 쪽에서 정답 ${answers.length}개를 읽어 ${m.size}문제에 넣었어요` +
+          ` 정답·해설 쪽에서 ${answers.length}개 번호를 읽어 ${m.size}문제에 넣었어요` +
           (withSolution ? `(해설 ${withSolution}개 포함).` : ".") +
+          (noAnswer.length ? ` 정답을 못 넣은 번호: ${list(noAnswer)}.` : "") +
+          (noSolution.length ? ` 해설을 못 넣은 번호: ${list(noSolution)}.` : "") +
+          (checks.length ? ` 빠른정답과 해설의 답이 달라 빠른정답으로 넣은 번호: ${list(checks)}(확인 필요).` : "") +
           (bankFilled ? ` 이미 저장된 같은 출처 문제 ${bankFilled}개에도 넣었어요.` : "") +
           (rest.length && !meta.source && !uploaded.length ? " (정답지만 따로 올릴 때는 '출처'를 문제 올릴 때와 똑같이 적어야 맞춰 넣을 수 있어요.)" : "");
       }
@@ -776,6 +796,14 @@ export default function MathBankPage() {
                   {d.unit && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{d.unit}</span>}
                   {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(d.difficulty)}</span>}
                   {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 <MathText text={d.answer} /> (정답지)</span>}
+                  {d.answer && d.answerCheck && (
+                    <span
+                      className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
+                      title="빠른정답과 해설에 적힌 답이 서로 달라 빠른정답의 답을 넣었어요. 해설과 비교해 보고 틀리면 저장 뒤 고치기에서 바꾸세요."
+                    >
+                      정답 확인 필요: 빠른정답과 해설 답이 다름
+                    </span>
+                  )}
                   {d.solution && <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">해설 있음</span>}
                   {d.duplicate && (
                     <span
