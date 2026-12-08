@@ -36,7 +36,7 @@ describe("입력칸: 이미 저장된 250\\text{m}도 깨끗하게 보이기", (
     const { answerFromStoredValue, normalizeAnswer } = await import("@/lib/math-worksheet");
     expect(answerFromStoredValue("250\\text{m}", null, "몇 m인가?")).toBe("250m");
     expect(normalizeAnswer("$60\\,\\text{cm}^2$", null)).toBe("60cm²");
-    expect(normalizeAnswer("\\frac{3}{2}", null)).toBe("\\frac{3}{2}"); // 분수는 예전 표기 그대로
+    expect(normalizeAnswer("\\frac{3}{2}", null)).toBe("3/2"); // 칸엔 손으로 치는 모양
     expect(normalizeAnswer("③", 5)).toBe("③");
     expect(normalizeAnswer("3번", 5)).toBe("③");
   });

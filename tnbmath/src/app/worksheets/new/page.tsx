@@ -22,6 +22,7 @@ import { CSS } from "@dnd-kit/utilities";
 import VariantPanel from "@/components/math/VariantPanel";
 import ProblemCard from "@/components/math/ProblemCard";
 import MathText from "@/components/MathText";
+import AnswerInput from "@/components/math/AnswerInput";
 import { answerView } from "@/lib/math-answer-view";
 import { runAutoAnswer } from "@/lib/auto-type-client";
 import MathTypePicker from "@/components/math/MathTypePicker";
@@ -581,10 +582,10 @@ function SheetRow({
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1">
               정답
-              <input
+              <AnswerInput
                 value={row.answer}
-                onChange={(e) => onUpdate(index, { answer: e.target.value })}
-                aria-label={`${index + 1}번 정답`}
+                onChange={(v) => onUpdate(index, { answer: v })}
+                ariaLabel={`${index + 1}번 정답`}
                 className={`w-44 border rounded px-1.5 py-0.5 ${row.answer.trim() ? "border-gray-300" : "border-red-400 bg-red-50"}`}
               />
             </label>
