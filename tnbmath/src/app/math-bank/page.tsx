@@ -289,6 +289,7 @@ export default function MathBankPage() {
     stopRef.current = false;
     let found = 0;
     const failed: number[] = [];
+    let failReason = ""; // 첫 실패 이유(화면에 보여 줘서 원인을 알 수 있게)
     const meta = { source: source.trim(), sourceType, grade: uploadGrade };
     const printed: PrintedAnswer[] = []; // 정답·해설 쪽에서 읽은 번호별 정답
     const uploaded: { key: string; number: number | null; problemLatex: string }[] = [];
@@ -299,7 +300,7 @@ export default function MathBankPage() {
       const to = Math.max(from, Math.min(doc.count, Number(pageTo) || doc.count));
       for (let page = from; page <= to; page++) {
         if (stopRef.current) break;
-        setIngestLog(`쪽 ${page}/${doc.count} 인식 중 · 지금까지 문제 ${found}개 찾음` + (failed.length ? ` · 실패한 쪽 ${failed.join(", ")}` : ""));
+        setIngestLog(`쪽 ${page}/${doc.count} 인식 중 · 지금까지 문제 ${found}개 찾음` + (failed.length ? ` · 실패한 쪽 ${failed.join(", ")}(${failReason})` : ""));
         try {
           const canvas = await doc.render(page);
           const img = pageToJpeg(canvas);
@@ -324,10 +325,23 @@ export default function MathBankPage() {
           const found0: Draft[] = [];
           for (let i = 0; i < list.length; i++) {
             const p = list[i];
-            const loc = locateFigureOnPage(canvas, p.box, p.figureBox);
+            // 그림 찾기에서 오류가 나도 그 쪽 전체가 실패하지 않게: 예전 방식으로 자르고 '확인 필요'를 단다
+            let loc: ReturnType<typeof locateFigureOnPage> = { region: null, issues: [] };
             let figure: EncodedImage | null = null;
-            if (loc.region) figure = await figureToJpeg(doc, page, canvas, loc.region);
-            else if (p.figureBox) figure = cropToJpeg(canvas, p.figureBox, 0.02, 1200, true, p.box); // 못 찾으면 예전 방식
+            try {
+              loc = locateFigureOnPage(canvas, p.box, p.figureBox);
+              if (loc.region) figure = await figureToJpeg(doc, page, canvas, loc.region);
+            } catch (e) {
+              console.warn(`쪽 ${page} 그림 찾기 오류`, e);
+              loc = { region: null, issues: p.figureBox ? ["not_found"] : [] };
+            }
+            if (!figure && p.figureBox) {
+              try {
+                figure = cropToJpeg(canvas, p.figureBox, 0.02, 1200, true, p.box); // 못 찾으면 예전 방식
+              } catch {
+                figure = null;
+              }
+            }
             found0.push({
               key: `${Date.now()}-${page}-${i}`,
               ...meta,
@@ -354,6 +368,7 @@ export default function MathBankPage() {
         } catch (e) {
           console.warn(`쪽 ${page} 인식 실패`, e);
           failed.push(page);
+          if (!failReason) failReason = e instanceof Error ? e.message : String(e);
         }
       }
       // 함께 고른 정답·해설 파일: 모든 쪽에서 정답만 읽는다
@@ -416,7 +431,7 @@ export default function MathBankPage() {
           `문제 ${found}개를 찾았어요. 아래 확인 목록에서 저장할 문제만 골라 "저장"을 누르세요.` +
           answerNote +
           (failed.length
-            ? ` 실패한 쪽: ${failed.join(", ")} — 시작·끝 쪽을 그 쪽으로 맞추고 같은 파일을 다시 올리면 그 쪽만 읽어요.`
+            ? ` 실패한 쪽: ${failed.join(", ")}(이유: ${failReason || "알 수 없음"}) — 시작·끝 쪽을 그 쪽으로 맞추고 같은 파일을 다시 올리면 그 쪽만 읽어요.`
             : "") +
           (failedAns.length ? ` 정답·해설에서 못 읽은 쪽: ${failedAns.join(", ")}.` : "")
       );

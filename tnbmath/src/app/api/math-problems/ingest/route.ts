@@ -31,6 +31,7 @@ export async function POST(request: NextRequest) {
       hint: { source: body.source, grade: body.grade, answerKey: body.answerKey === true },
     });
   } catch (e) {
+    console.error("문제 인식 실패(ingest)", e);
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "문제 인식 실패" },
       { status: 500 }
