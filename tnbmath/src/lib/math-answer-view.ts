@@ -13,5 +13,6 @@ export function answerView(raw: string | null | undefined): string {
     if (src.includes("$") || /\\begin|[가-힣]/.test(src)) return src;
     return `$${plainAnswer(src)}$`;
   }
-  return answerDisplay(t);
+  // 해설과 같은 크기의 분수(\\dfrac)
+  return answerDisplay(t).replace(/\\frac\{/g, "\\dfrac{");
 }

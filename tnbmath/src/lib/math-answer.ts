@@ -34,9 +34,8 @@ export function plainAnswer(raw: string): string {
   return s.replace(/(\d)\s+(mm|cm|km|m|kg|g|mL|L|°|%|원|개|명|번|cm²|m²|cm³|m³)(?![a-zA-Z])/g, "$1$2");
 }
 
-// 입력 칸·저장용 정답: 분수는 \frac{8}{3} 표기 그대로(8/3로 쳐도 \frac로), 나머지는 손으로 치는 모양.
-// \frac{256}{9}\text{cm}^2 → \frac{256}{9}cm², 64\pi\text{cm}^2 → 64πcm², 2\sqrt{3} → 2√3, x^{2} → x².
-// 객관식 ①~⑤·한글 답은 그대로. 바꿀 수 없는 수식(\begin{cases} 등)은 명령을 남긴다.
+// 입력 칸·저장용 정답: 사람이 손으로 치는 모양으로. \frac{256}{9}\text{cm}^2 → 256/9cm², 64\pi\text{cm}^2 → 64πcm²,
+// 2\sqrt{3} → 2√3, x^{2} → x². 객관식 ①~⑤·한글 답은 그대로. 바꿀 수 없는 수식(\begin{cases} 등)은 명령을 남긴다.
 const SYMBOL: Record<string, string> = {
   pi: "π", theta: "θ", alpha: "α", beta: "β", infty: "∞", times: "×", div: "÷", cdot: "×", pm: "±",
   le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", angle: "∠", triangle: "△", circ: "°",
@@ -45,38 +44,29 @@ const SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const UNIT_TAIL = /^(mm|cm|km|m|kg|g|mL|L)$/;
 export function answerText(raw: string): string {
   let s = plainAnswer(raw ?? "");
-  if (/\\begin/.test(s)) return s;
-  // 분수는 원장님이 쓰던 표기(\frac{8}{3})로 둔다: 먼저 따로 떼어 두고 나머지만 정리한 뒤 되돌린다
-  const fracs: string[] = [];
-  const keep = (a: string, b: string) => {
-    fracs.push(`\\frac{${a.trim()}}{${b.trim()}}`);
-    return `\u0000${fracs.length - 1}\u0000`;
-  };
-  const FRAC = /\\[dt]?frac\s*\{((?:[^{}]|\{[^{}]*\})*)\}\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g;
-  s = s.replace(FRAC, (_m, a: string, b: string) => keep(a, b));
-  // 손으로 친 숫자 분수(8/3)도 같은 표기로
-  s = s.replace(/(?<![\d.)\]}a-zA-Z/])(\d+)\/(\d+)(?![\d.(/])/g, (_m, a: string, b: string) => keep(a, b));
-  if (/[\\^{}]/.test(s)) {
-    s = s.replace(/\\(?:left|right|displaystyle)/g, "");
-    const simple = (x: string) => /^-?[0-9a-zA-Zπ.√²³]+$/.test(x) || /^\(.*\)$/.test(x);
-    for (let i = 0; i < 5; i++) {
-      s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, (_m, a: string) => (simple(a.trim()) && !a.includes("√") ? `√${a.trim()}` : `√(${a.trim()})`));
-    }
-    s = s.replace(/\\sqrt\s*(\d+)/g, "√$1");
-    // \pi, \times … → 기호. 예전에 깨져 저장된 \picm 도 π + cm 로 살린다
-    s = s.replace(/\\([a-zA-Z]+)/g, (m, c: string) => {
-      if (SYMBOL[c]) return SYMBOL[c];
-      const k = Object.keys(SYMBOL).find((key) => c.startsWith(key) && UNIT_TAIL.test(c.slice(key.length)));
-      return k ? SYMBOL[k] + c.slice(k.length) : m;
+  if (!/[\\^{}]/.test(s) || /\\begin/.test(s)) return s;
+  s = s.replace(/\\(?:left|right|displaystyle)/g, "");
+  const simple = (x: string) => /^-?[0-9a-zA-Zπ.√²³]+$/.test(x) || /^\(.*\)$/.test(x);
+  for (let i = 0; i < 5; i++) {
+    s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_m, a: string, b: string) => {
+      const [x, y] = [a.trim(), b.trim()];
+      return `${simple(x) ? x : `(${x})`}/${simple(y) ? y : `(${y})`}`;
     });
-    // 거듭제곱 숫자: x^{2}, cm^2, 5^3 → x², cm², 5³
-    s = s.replace(/\^\{?(\d{1,2})\}?(?![0-9])/g, (_m, d: string) => [...d].map((c) => SUPER[Number(c)]).join(""));
-    if (!s.includes("\\")) s = s.replace(/\{([^{}]*)\}/g, "$1");
+    s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, (_m, a: string) => (simple(a.trim()) && !a.includes("√") ? `√${a.trim()}` : `√(${a.trim()})`));
   }
-  s = s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => fracs[Number(i)]);
+  s = s.replace(/\\sqrt\s*(\d+)/g, "√$1");
+  // \pi, \times … → 기호. 예전에 깨져 저장된 \picm 도 π + cm 로 살린다
+  s = s.replace(/\\([a-zA-Z]+)/g, (m, c: string) => {
+    if (SYMBOL[c]) return SYMBOL[c];
+    const k = Object.keys(SYMBOL).find((key) => c.startsWith(key) && UNIT_TAIL.test(c.slice(key.length)));
+    return k ? SYMBOL[k] + c.slice(k.length) : m;
+  });
+  // 거듭제곱 숫자: x^{2}, cm^2, 5^3 → x², cm², 5³
+  s = s.replace(/\^\{?(\d{1,2})\}?(?![0-9])/g, (_m, d: string) => [...d].map((c) => SUPER[Number(c)]).join(""));
+  if (!s.includes("\\")) s = s.replace(/\{([^{}]*)\}/g, "$1");
   return s
     .replace(/\s+/g, " ")
-    .replace(/([\dπ)}])\s+(mm|cm|km|m|kg|g|mL|L)(?=[²³]?(?![a-zA-Z]))/g, "$1$2")
+    .replace(/([\dπ)])\s+(mm|cm|km|m|kg|g|mL|L)(?=[²³]?(?![a-zA-Z]))/g, "$1$2")
     .trim();
 }
 
