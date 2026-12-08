@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
 import { useRouter } from "next/navigation";
 import MathText from "@/components/MathText";
+import { answerView } from "@/lib/math-answer-view";
 import VariantPanel from "@/components/math/VariantPanel";
 import ProblemCard from "@/components/math/ProblemCard";
 import { SAVED_CHECK_LABEL, VARIANT_KIND_LABEL, canMakeVariant, type SavedVariantCheck, type VariantKind } from "@/lib/math-variant";
@@ -828,7 +829,7 @@ export default function MathBankPage() {
                     </span>
                   )}
                   {d.difficulty && <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-600">{difficultyLabelOf(d.difficulty)}</span>}
-                  {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 <MathText text={d.answer} /> (정답지)</span>}
+                  {d.answer && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">정답 <MathText text={answerView(d.answer)} /> (정답지)</span>}
                   {d.answer && d.answerCheck && (
                     <span
                       className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
@@ -1073,7 +1074,7 @@ export default function MathBankPage() {
                         {p.typeCode && <span className="font-mono text-gray-400">{p.typeCode}</span>}
                         {p.answer ? (
                           <span className="ml-auto">
-                            정답: <MathText text={p.answer} />
+                            정답: <MathText text={answerView(p.answer)} />
                             {p.answerSource && (
                               <span className={`ml-1.5 px-1 rounded ${p.answerSource === "AI풀이" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
                                 {ANSWER_SOURCE_LABEL[p.answerSource as AnswerSource] ?? p.answerSource}

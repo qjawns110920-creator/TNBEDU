@@ -2,6 +2,7 @@
 // 모양은 design-css.ts, 디자인·색 목록은 lib/print-design.ts.
 import type { ReactNode } from "react";
 import MathText from "@/components/MathText";
+import { answerView } from "@/lib/math-answer-view";
 import type { DesignId, SheetUnit } from "@/lib/print-design";
 
 // 학원 로고(원장님이 주신 T&B 로고를 그대로 옮겨 그림). 학습지 색을 바꿔도 로고 색은 그대로.
@@ -228,7 +229,7 @@ export function isLongAnswer(answer: string): boolean {
 }
 
 function AnswerCell({ answer }: { answer: string }) {
-  return isLongAnswer(answer) ? <span className="pd-qa-more">※ 아래</span> : <MathText text={answer} />;
+  return isLongAnswer(answer) ? <span className="pd-qa-more">※ 아래</span> : <MathText text={answerView(answer)} />;
 }
 
 function LongAnswers({ items }: { items: SheetItem[] }) {
@@ -239,7 +240,7 @@ function LongAnswers({ items }: { items: SheetItem[] }) {
       {long.map((it) => (
         <div key={it.number}>
           <b>{it.number}번</b>
-          <MathText text={it.answer} />
+          <MathText text={answerView(it.answer)} />
         </div>
       ))}
     </div>
@@ -306,7 +307,7 @@ export function SolutionList({ design, items }: { design: DesignId; items: Sheet
           <div className="pd-solh">
             <span className="pd-no">{numberLabel(design, it.number)}</span>
             <span className="pd-ans">
-              정답 <MathText text={it.answer} />
+              정답 <MathText text={answerView(it.answer)} />
             </span>
             {it.typeName && <span className="pd-typ">{it.typeName}</span>}
           </div>

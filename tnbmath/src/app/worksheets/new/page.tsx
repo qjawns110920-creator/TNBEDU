@@ -22,6 +22,7 @@ import { CSS } from "@dnd-kit/utilities";
 import VariantPanel from "@/components/math/VariantPanel";
 import ProblemCard from "@/components/math/ProblemCard";
 import MathText from "@/components/MathText";
+import { answerView } from "@/lib/math-answer-view";
 import { runAutoAnswer } from "@/lib/auto-type-client";
 import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
@@ -626,7 +627,7 @@ function SheetRow({
             <span className="shrink-0 rounded bg-emerald-50 text-emerald-700 text-xs px-1.5 py-0.5">정답</span>
             {row.answer.trim() ? (
               <span className="text-sm">
-                <MathText text={shown || row.answer.trim()} />
+                <MathText text={shown || answerView(row.answer)} />
               </span>
             ) : (
               <span className="text-xs text-red-500">정답 없음 — 아래 칸에 적어 주세요.</span>

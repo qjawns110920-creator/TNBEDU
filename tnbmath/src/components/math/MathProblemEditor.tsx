@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import MathText from "@/components/MathText";
-import { plainAnswer } from "@/lib/math-answer";
+import { answerText } from "@/lib/math-answer";
 import MathTypePicker, { typeLabel, useMathTypes } from "@/components/math/MathTypePicker";
 import { SOURCE_TYPES } from "@/lib/content-policy";
 import { DIFFICULTIES as DIFFS, normalizeDifficulty } from "@/lib/difficulty";
@@ -41,7 +41,7 @@ export default function MathProblemEditor({
   const [difficulty, setDifficulty] = useState(normalizeDifficulty(problem.difficulty) ?? "");
   const [source, setSource] = useState(problem.source ?? "");
   const [sourceType, setSourceType] = useState(problem.sourceType ?? "");
-  const [answer, setAnswer] = useState(plainAnswer(problem.answer ?? ""));
+  const [answer, setAnswer] = useState(answerText(problem.answer ?? ""));
   const [solution, setSolution] = useState(problem.solution ?? "");
   const [typeCode, setTypeCode] = useState(problem.typeCode ?? "");
   const types = useMathTypes();
