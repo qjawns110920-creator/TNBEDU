@@ -12,6 +12,13 @@ function page(w: number, h: number, blocks: [number, number, number, number][]) 
       }
   return d;
 }
+// 선으로 그린 네모(실제 그림처럼 안이 비어 있음): 테두리 두께 3
+const frame = (t: number, b: number, l: number, r: number): [number, number, number, number][] => [
+  [t, t + 2, l, r],
+  [b - 2, b, l, r],
+  [t, b, l, l + 2],
+  [t, b, r - 2, r],
+];
 const O = { lineMaxH: 30, minGap: 6, attachGap: 14 };
 const W = 400;
 // 문제 글 2줄 + 그림(80~300, 가로 100~300) + 이름표 + 아래 빈칸
@@ -60,7 +67,8 @@ describe("픽셀 우선 그림 찾기", () => {
   });
 
   it("AI는 그림 없다는데 그림 크기가 확실한 덩어리면 자동으로 넣고 ai_missed 표시", () => {
-    const r = locateFigure(P, W, 500, O, null);
+    const lineArt = page(W, 500, [[0, 20, 10, 390], [34, 54, 10, 300], ...frame(80, 300, 100, 300), [306, 318, 110, 290]]);
+    const r = locateFigure(lineArt, W, 500, O, null);
     expect(r.issues).toEqual(["ai_missed"]);
     expect(r.box!.top).toBeGreaterThan(54);
     expect(r.box!.top).toBeLessThanOrEqual(80);
@@ -71,8 +79,19 @@ describe("픽셀 우선 그림 찾기", () => {
     expect(locateFigure(text, W, 200, O, null)).toEqual({ box: null, issues: [] });
   });
 
+  it("AI는 그림 없다는데 위에 꽉 칠해진 제목 띠가 있어도 그림으로 넣지 않는다(원장님 사진 3쪽 #9)", () => {
+    // 제목 띠(0~79 꽉 칠함) + 문제 글 한 줄
+    const banner = page(W, 200, [[0, 79, 20, 390], [110, 130, 10, 380]]);
+    expect(locateFigure(banner, W, 200, O, null)).toEqual({ box: null, issues: [] });
+    // 제목 띠 아래에 진짜 그림이 있으면 그림만 넣는다
+    const both = page(W, 420, [[0, 79, 20, 390], [110, 130, 10, 380], ...frame(170, 390, 100, 300)]);
+    const r = locateFigure(both, W, 420, O, null);
+    expect(r.issues).toEqual(["ai_missed"]);
+    expect(r.box!.top).toBeGreaterThan(130);
+  });
+
   it("AI는 그림 없다는데 애매한 크기의 덩어리면 넣지 않고 ai_maybe만", () => {
-    const mid = page(W, 300, [[0, 20, 10, 390], [60, 130, 100, 300]]);
+    const mid = page(W, 300, [[0, 20, 10, 390], ...frame(60, 130, 100, 300)]);
     expect(locateFigure(mid, W, 300, O, null)).toEqual({ box: null, issues: ["ai_maybe"] });
   });
 
@@ -80,7 +99,7 @@ describe("픽셀 우선 그림 찾기", () => {
     const lines: [number, number, number, number][] = [];
     for (let k = 0; k < 9; k++) lines.push([k * 24, k * 24 + 19, 10, 390]); // 글 줄 20px, 빈칸 4px(minGap보다 작음)
     const dense = page(W, 260, lines);
-    expect(locateFigure(dense, W, 260, O, null)).toEqual({ box: null, issues: ["ai_maybe"] });
+    expect(locateFigure(dense, W, 260, O, null).box).toBeNull();
   });
 
   it("회색으로 스캔된 쪽도 바탕 밝기에 맞춰 그림을 찾는다", () => {

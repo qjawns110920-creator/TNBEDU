@@ -291,6 +291,13 @@ function textBlock(ink: InkRows, s: Seg, o: TrimOptions): boolean {
   return pieces >= 3;
 }
 
+// 덩어리 상자 안 잉크 비율이 절반을 넘으면 "칠해진 상자"(제목 띠 등)
+function filled(ink: InkRows, s: Seg): boolean {
+  let n = 0;
+  for (let y = s.top; y <= s.bottom; y++) n += ink.count[y];
+  return n > height(s) * (s.right - s.left + 1) * 0.5;
+}
+
 export function locateFigure(
   data: Uint8ClampedArray,
   width: number,
@@ -328,7 +335,9 @@ export function locateFigure(
   } else {
     // AI는 그림이 없다고 함: 이 영역 글 한 줄 높이의 4배가 넘고 글 줄 묶음이 아닌 덩어리면 그림으로 자동으로 넣는다
     // (2cm쯤 되는 작은 그림도 잡히게). 그보다 작아도 꽤 크면 알려만 준다.
+    // 안이 꽉 칠해진 덩어리(제목 띠·색 상자)는 그림 후보에서 뺀다. 그림은 선이라 상자 안이 대부분 비어 있다.
     all.forEach((s, i) => {
+      if (filled(ink, s)) return;
       if (core < 0 || height(s) > height(all[core])) core = i;
     });
     if (core < 0) return { box: null, issues: [] };

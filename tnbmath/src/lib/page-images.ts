@@ -193,11 +193,13 @@ export function locateFigureOnPage(
   if (!problemBox) return { region: null, issues: figureBox ? ["not_found"] : [] };
   const W = c.width;
   const H = c.height;
-  // 찾는 범위: 문제 영역(위아래 3%, 양옆 1.5% 여유) + AI 그림 위치(2% 여유)
+  // 찾는 범위: 문제 영역(위아래 3%, 양옆 1.5% 여유) + AI 그림 위치(2% 여유).
+  // AI가 그림 없다고 한 문제는 위아래 여유를 0.5%만 둔다(위쪽 제목 띠·옆 문제를 그림으로 잘못 넣지 않게).
+  const vm = figureBox ? 0.03 : 0.005;
   let l = (problemBox[0] - 0.015) * W;
-  let t = (problemBox[1] - 0.03) * H;
+  let t = (problemBox[1] - vm) * H;
   let r = (problemBox[2] + 0.015) * W;
-  let b = (problemBox[3] + 0.03) * H;
+  let b = (problemBox[3] + vm) * H;
   if (figureBox) {
     l = Math.min(l, (figureBox[0] - 0.02) * W);
     t = Math.min(t, (figureBox[1] - 0.02) * H);
