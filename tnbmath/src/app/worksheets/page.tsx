@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { plainAnswer } from "@/lib/math-answer";
 import WorksheetTable from "@/components/worksheets/WorksheetTable";
 import WorksheetTrash from "@/components/worksheets/WorksheetTrash";
 import AssignDialog from "@/components/worksheets/AssignDialog";
@@ -126,7 +127,7 @@ export default function WorksheetsPage() {
       setCount(sorted.length);
       setItems(
         sorted.map((it) => ({
-          answer: it.answer,
+          answer: plainAnswer(it.answer ?? ""),
           points: 1,
           objective: it.objective,
         }))

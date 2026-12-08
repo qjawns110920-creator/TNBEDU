@@ -7,7 +7,7 @@
 //  2) 따로 풀어 보기(AI 한 번 더): 정답을 숨긴 채 변형 문제를 다시 풀게 하고, 처음 정답과 같은지 본다.
 //  3) 판정: 검증됨 / 정답 불일치 / 검증 못 함
 
-import { gradeFreeAnswer } from "@/lib/math-answer";
+import { gradeFreeAnswer, plainAnswer } from "@/lib/math-answer";
 import { duplicateKey, numbersIn } from "@/lib/math-duplicate";
 import { detectChoicesCount, normalizeAnswer, parseChoiceTexts } from "@/lib/math-worksheet";
 
@@ -143,7 +143,7 @@ export function parseVariants(raw: unknown, src: VariantSource): RawVariant[] {
     if (isChoice) {
       answer = normalizeAnswer(answer, 5);
       if (!/^[①②③④⑤]$/.test(answer)) return;
-    }
+    } else answer = plainAnswer(answer);
     const f = str(o.answerFormula);
     out.push({
       kind,
