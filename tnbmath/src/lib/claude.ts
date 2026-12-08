@@ -4,6 +4,7 @@ import type { AiKind } from "@/lib/ai-cost";
 import { sanitizeSvg } from "@/lib/figure-svg";
 import { FIGURE_SPEC_GUIDE, parseFigureSpec, renderFigure } from "@/lib/figure-spec";
 import { cleanPrinted, parseNumber, type PrintedAnswer } from "@/lib/math-answer-fill";
+import { gradeFromUnit, unitListForPrompt } from "@/lib/math-unit-grade";
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -129,6 +130,7 @@ export interface ExtractedMathProblem {
   solution?: string;
   unit?: string;
   difficulty?: string;
+  gradeGuess?: string; // 단원(+AI가 본 학년)으로 정한 학년. 모르면 없음
   // 쪽 이미지 안 위치(0~1 비율, [x0, y0, x1, y1]) — 브라우저가 이 영역을 잘라 저장
   box?: [number, number, number, number];
   figureBox?: [number, number, number, number];
@@ -174,6 +176,10 @@ export async function extractMathProblems(input: {
 - 그래프·도형·표가 있으면 problemLatex 안에 "[그림]" 한 줄만 남긴다(그림은 이미지로 따로 잘라 보존됨).
 - 정답은 적지 않는다(answer 생략). 풀이가 인쇄돼 있으면 solution에 넣는다(없으면 생략).
 - 단원(unit)과 난이도(difficulty: 하|중하|중|상|최상)를 추정해 넣는다(모르면 생략).
+  · unit은 아래 단원표의 단원 이름을 글자 그대로 쓴다(예: "도형의 닮음"). grade에는 그 단원의 학년(예: "중2")을 쓴다.
+  · 학년은 문제 내용(배우는 개념)으로 판단한다. 시험지 제목의 학년은 참고만 한다.
+  단원표(학년 과정: 단원 / 단원 …):
+${unitListForPrompt()}
 - 위치: 이미지 왼쪽 위를 (0,0), 오른쪽 아래를 (1000,1000)으로 보고
   · box: 문항 번호부터 마지막 선지·조건까지 문항 전체를 감싸는 사각형 [x0,y0,x1,y1] (정수)
   · figureBox: 그림·그래프·도형·표가 있을 때 그것만 감싸는 사각형 [x0,y0,x1,y1] (없으면 생략)
@@ -190,7 +196,7 @@ ${hint?.answerKey ? `- 이 쪽은 '정답 및 해설' 파일의 한 쪽이다. �
 ${hint?.grade ? `- 학년 힌트: ${hint.grade}` : ""}
 ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
 반드시 아래 JSON만 출력(다른 텍스트 금지):
-{"problems":[{"number":1,"problemLatex":"...","solution":"...","unit":"...","difficulty":"중","box":[60,120,480,430],"figureBox":[120,260,420,400]}],"answers":[{"number":63,"answer":"③","solution":"..."}]}`;
+{"problems":[{"number":1,"problemLatex":"...","solution":"...","unit":"...","grade":"중2","difficulty":"중","box":[60,120,480,430],"figureBox":[120,260,420,400]}],"answers":[{"number":63,"answer":"③","solution":"..."}]}`;
 
   const parsed = await askJson(
     "mathExtract",
@@ -214,6 +220,7 @@ ${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
       solution: p.solution ? String(p.solution).trim() : undefined,
       unit: p.unit ? String(p.unit).trim() : undefined,
       difficulty: p.difficulty ? String(p.difficulty).trim() : undefined,
+      gradeGuess: gradeFromUnit(p.unit ? String(p.unit) : null, (p as { grade?: unknown }).grade as string) ?? undefined,
       box: parseBox(p.box),
       figureBox: parseBox(p.figureBox),
     }));

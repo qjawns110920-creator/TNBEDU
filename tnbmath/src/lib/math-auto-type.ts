@@ -1,6 +1,7 @@
 // AI가 문제은행 문제에 유형코드를 붙이는 일 중 '순수 로직'(후보 고르기·글 만들기·답 검사).
 // AI 호출은 src/lib/claude.ts 의 classifyMathTypes, 저장은 /api/math-problems/auto-type
 import { MATH_TYPES } from "@/lib/math-types";
+import { matchUnits } from "@/lib/math-unit-grade";
 
 export interface TypeCandidate {
   code: string;
@@ -56,6 +57,16 @@ export function candidatesFor(grade: string | null, hint: string, limit = 150): 
         .slice(0, limit)
         .map((x) => x.c);
   return pool.map(({ code, label }) => ({ code, label }));
+}
+
+// 유형 후보를 고를 학년: 저장된 학년에 그 단원이 있으면 그 학년. 저장된 학년엔 없는데 단원이 한 학년에만 있으면
+// 단원의 학년(예: 학년 칸이 '고1'로 잘못 저장된 중2 '도형의 닮음' 문제 → 중2 유형에서 고른다). 모르면 저장된 학년
+export function typeGradeFor(p: Pick<AutoTypeProblem, "grade" | "unit">): string | null {
+  const g = normalizeGrade(p.grade);
+  const grades = [...new Set(matchUnits(p.unit).map((h) => h.grade))];
+  if (g && (grades.includes(g) || !grades.length)) return g;
+  if (grades.length === 1) return grades[0];
+  return g;
 }
 
 export function autoTypeSystem(cands: TypeCandidate[]): string {
