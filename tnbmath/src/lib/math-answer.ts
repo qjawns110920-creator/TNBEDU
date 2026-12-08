@@ -12,6 +12,25 @@ export type FreeGrade = "correct" | "wrong" | "review";
 const UNIT_SUFFIX = /(cm\^?2|cm²|cm\^?3|cm³|mm|cm|km|m\^?2|m²|m|kg|g|l|ml|°|도|개|명|원|번|점|가지|cm\s*)$/i;
 
 // LaTeX·전각 문자·여러 기호를 계산할 수 있는 형태로
+// 정답에 섞인 글자용 LaTeX를 걷어 낸다: 250\text{m} → 250m, 60\,\mathrm{cm}^2 → 60cm², 30^\circ → 30°, $…$ 벗김.
+// 분수·루트 같은 수식 명령은 그대로 둔다(채점이 읽음). 정답을 넣을 때와 채점할 때 모두 쓴다.
+export function plainAnswer(raw: string): string {
+  let s = (raw ?? "").trim().replace(/^\$+|\$+$/g, "").trim();
+  for (let i = 0; i < 3; i++) s = s.replace(/\\(?:text|mathrm|textrm|rm|mbox|operatorname)\s*\{([^{}]*)\}/g, "$1");
+  s = s
+    .replace(/\^\s*\{?\\circ\}?/g, "°")
+    .replace(/\\circ/g, "°")
+    .replace(/\\%/g, "%")
+    .replace(/\\(?:,|;|:|!| |quad|qquad)/g, " ")
+    .replace(/~/g, " ")
+    // 단위의 제곱·세제곱: cm^2, m^{3} → cm², m³ (글자 바로 뒤만. x^2 같은 식은 그대로)
+    .replace(/([a-zA-Z]{1,3})\^\{?([23])\}?(?![0-9])/g, (m, u: string, e: string) => (/^(mm|cm|m|km|a|ha)$/.test(u) ? u + (e === "2" ? "²" : "³") : m))
+    .replace(/\s+/g, " ")
+    .trim();
+  // 숫자와 단위 사이 빈칸 정리: "250 m" → "250m"
+  return s.replace(/(\d)\s+(mm|cm|km|m|kg|g|mL|L|°|%|원|개|명|번|cm²|m²|cm³|m³)(?![a-zA-Z])/g, "$1$2");
+}
+
 export function normalizeExpr(raw: string): string {
   // 위첨자(x², x³)는 NFKC 정리 전에 ^로 바꾼다(NFKC는 ²를 그냥 2로 바꿔 x2 = 2x가 되어 버린다)
   const SUP: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
@@ -20,6 +39,7 @@ export function normalizeExpr(raw: string): string {
     .normalize("NFKC")
     .trim();
   s = s.replace(/^\$+|\$+$/g, "");
+  s = plainAnswer(s); // \text{m}·\mathrm{cm} 같은 글자용 명령 걷어 내기
   // LaTeX → 일반 기호
   for (let i = 0; i < 5; i++) {
     s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");

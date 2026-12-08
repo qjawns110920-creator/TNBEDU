@@ -3,6 +3,7 @@
 // 2) 정답지가 없으면 AI가 두 번 따로 풀어 답이 같을 때만 넣기
 import { detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { sameAnswer } from "@/lib/math-variant";
+import { plainAnswer } from "@/lib/math-answer";
 
 export type AnswerSource = "정답지" | "AI풀이" | "선생님";
 export const ANSWER_SOURCES: AnswerSource[] = ["정답지", "AI풀이", "선생님"];
@@ -95,7 +96,7 @@ export function parsePrintedAnswers(raw: unknown): PrintedAnswer[] {
 
 // 문제 본문에 맞는 모양으로(객관식이면 ①~⑤)
 export function fitAnswer(answer: string, problemLatex: string): string {
-  return normalizeAnswer(answer, detectChoicesCount(problemLatex));
+  return normalizeAnswer(plainAnswer(answer), detectChoicesCount(problemLatex));
 }
 
 export interface PrintedHit {
