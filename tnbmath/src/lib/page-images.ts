@@ -204,30 +204,46 @@ export function locateFigureOnPage(
     r = Math.max(r, (figureBox[2] + 0.02) * W);
     b = Math.max(b, (figureBox[3] + 0.02) * H);
   }
-  const L = Math.round(Math.max(0, l));
-  const T = Math.round(Math.max(0, t));
-  const R = Math.round(Math.min(W, r));
-  const B = Math.round(Math.min(H, b));
-  if (R - L < 8 || B - T < 8) return { region: null, issues: figureBox ? ["not_found"] : [] };
-  try {
-    const px = c.getContext("2d")!.getImageData(L, T, R - L, B - T);
-    const hint = figureBox
-      ? {
-          left: Math.round(figureBox[0] * W) - L,
-          top: Math.round(figureBox[1] * H) - T,
-          right: Math.round(figureBox[2] * W) - L,
-          bottom: Math.round(figureBox[3] * H) - T,
-        }
-      : null;
-    const { box, issues } = locateFigure(px.data, px.width, px.height, trimOptionsForPage(H), hint);
-    if (!box) return { region: null, issues };
-    return {
-      region: [(L + box.left) / W, (T + box.top) / H, (L + box.right) / W, (T + box.bottom) / H],
-      issues,
+  // 찾은 그림이 찾는 범위 위·아래 끝에 닿으면(문제 영역을 AI가 작게 잡아 그림이 더 이어질 수 있음)
+  // 닿은 쪽으로 쪽 높이 8%만큼 넓혀 한 번 더 찾는다. 그래도 닿으면 "확인 필요"로 남긴다.
+  const opts = trimOptionsForPage(H);
+  let found: { region: [number, number, number, number] | null; issues: FigureIssue[] } = {
+    region: null,
+    issues: figureBox ? ["not_found"] : [],
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    const L = Math.round(Math.max(0, l));
+    const T = Math.round(Math.max(0, t));
+    const R = Math.round(Math.min(W, r));
+    const B = Math.round(Math.min(H, b));
+    if (R - L < 8 || B - T < 8) return found;
+    let res: ReturnType<typeof locateFigure>;
+    try {
+      const px = c.getContext("2d")!.getImageData(L, T, R - L, B - T);
+      const hint = figureBox
+        ? {
+            left: Math.round(figureBox[0] * W) - L,
+            top: Math.round(figureBox[1] * H) - T,
+            right: Math.round(figureBox[2] * W) - L,
+            bottom: Math.round(figureBox[3] * H) - T,
+          }
+        : null;
+      res = locateFigure(px.data, px.width, px.height, opts, hint);
+    } catch {
+      return found;
+    }
+    if (!res.box) return pass === 0 ? { region: null, issues: res.issues } : found;
+    found = {
+      region: [(L + res.box.left) / W, (T + res.box.top) / H, (L + res.box.right) / W, (T + res.box.bottom) / H],
+      issues: res.issues,
     };
-  } catch {
-    return { region: null, issues: figureBox ? ["not_found"] : [] };
+    const moreTop = !!res.touch?.top && T > 0;
+    const moreBottom = !!res.touch?.bottom && B < H;
+    if (pass > 0 || (!moreTop && !moreBottom)) break;
+    if (moreTop) t -= 0.08 * H;
+    if (moreBottom) b += 0.08 * H;
   }
+  return found;
 }
 
 // 그림 영역을 저장용 JPEG로: PDF면 zoom배로 다시 그려 선명하게, 아니면 쪽 캔버스에서 자른다.
