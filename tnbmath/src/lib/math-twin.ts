@@ -50,7 +50,7 @@ export interface TwinPanel<T> {
 }
 
 // 담은 문제 하나의 쌍둥이·유사 목록. difficulty를 주면 그 난이도만. excludeIds(이미 담은 문제)는 뺀다.
-// 쌍둥이는 같은 난이도 → AI 변형 순, 유사는 비슷한 정도(같은 유형 > 같은 단원 …) 순.
+// 쌍둥이는 같은 난이도 → AI 변형 순. 유사는 같은 유형(유형 코드가 똑같은 문제)과 AI 변형만, 같은 난이도 먼저.
 export function twinPanel<T extends TwinTarget>(
   target: TwinTarget,
   candidates: T[],
@@ -67,7 +67,7 @@ export function twinPanel<T extends TwinTarget>(
     .map((x) => x.c);
   const twinIds = new Set(twins.map((c) => c.id));
   const ranked = pool
-    .filter((c) => !twinIds.has(c.id))
+    .filter((c) => !twinIds.has(c.id) && ((!!target.typeCode && c.typeCode === target.typeCode) || sameFamily(target, c)))
     .map((c) => ({ c, s: similarScore(target, c) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)

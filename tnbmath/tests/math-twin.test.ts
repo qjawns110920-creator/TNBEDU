@@ -73,12 +73,18 @@ describe("쌍둥이·유사 목록", () => {
   const twinHard = p("이차방정식 $x^2-9x+20=0$의 두 근의 합을 구하시오.", { difficulty: "상" });
   const sim = p("이차방정식의 근과 계수의 관계를 이용하여 두 근의 곱을 구하시오. 단 계수는 정수이다.");
   const otherUnit = p("삼각형의 내각의 합을 구하시오.", { typeCode: "M1-2-05-01-01", unit: "삼각형" });
-  const all = [base, twinHard, sim, twinSame, otherUnit];
+  const sameUnitOtherType = p("이차방정식의 판별식을 이용하여 실근의 개수를 구하시오. 단 계수는 정수이다.", { typeCode: "M1-2-03-01-02" });
+  const all = [base, twinHard, sim, twinSame, otherUnit, sameUnitOtherType];
 
   it("쌍둥이 먼저(같은 난이도 우선), 유사는 따로, 관계없는 문제는 빠짐", () => {
     const r = twinPanel(base, all);
     expect(r.twins.map((x) => x.id)).toEqual([twinSame.id, twinHard.id]);
     expect(r.similar.map((x) => x.id)).toEqual([sim.id]);
+  });
+  it("유사는 같은 유형만: 같은 소단원·단원이라도 유형이 다르면 안 나옴", () => {
+    const r = twinPanel(base, all);
+    expect(r.similar.map((x) => x.id)).not.toContain(sameUnitOtherType.id);
+    expect(twinPanel({ ...base, typeCode: null }, all).similar).toEqual([]);
   });
   it("난이도로 거르기", () => {
     const r = twinPanel(base, all, { difficulty: "상" });
