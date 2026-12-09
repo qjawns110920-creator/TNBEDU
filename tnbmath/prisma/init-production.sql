@@ -297,6 +297,7 @@ CREATE TABLE IF NOT EXISTS "WorksheetItem" (
     "points" INTEGER NOT NULL DEFAULT 1,
     "choicesCount" INTEGER,
     "mathProblemId" TEXT,
+    "clinicOf" TEXT,
     CONSTRAINT "WorksheetItem_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "Worksheet" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 

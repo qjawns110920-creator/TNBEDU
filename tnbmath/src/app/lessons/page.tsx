@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import GradePanel from "@/components/lessons/GradePanel";
 import TypeAnalysis from "@/components/lessons/TypeAnalysis";
+import ClinicPanel from "@/components/lessons/ClinicPanel";
 import { gradeLabel } from "@/lib/teacher-marks";
 import { shortDate } from "@/lib/worksheet-summary";
 
@@ -41,7 +42,8 @@ function Lessons() {
   const router = useRouter();
   const params = useSearchParams();
   const selected = params.get("student");
-  const tab = params.get("tab") === "types" ? "types" : "sheets";
+  const tabParam = params.get("tab");
+  const tab = tabParam === "types" || tabParam === "clinic" ? tabParam : "sheets";
 
   const [roster, setRoster] = useState<{ classes: ClassInfo[]; students: Student[] } | null>(null);
   const [mode, setMode] = useState<"grade" | "class">("grade");
@@ -106,7 +108,7 @@ function Lessons() {
     });
   const allOpen = groups.length > 0 && groups.every((g) => isOpen(g.key, g.students));
 
-  const go = (studentId: string, t = tab) => router.replace(`/lessons?student=${studentId}${t === "types" ? "&tab=types" : ""}`, { scroll: false });
+  const go = (studentId: string, t = tab) => router.replace(`/lessons?student=${studentId}${t !== "sheets" ? `&tab=${t}` : ""}`, { scroll: false });
   const shown = (rows ?? []).filter((r) => !sheetQuery.trim() || r.title.includes(sheetQuery.trim()));
 
   return (
@@ -177,6 +179,7 @@ function Lessons() {
                   [
                     ["sheets", "학습지"],
                     ["types", "유형분석"],
+                    ["clinic", "오답 클리닉"],
                   ] as const
                 ).map(([k, label]) => (
                   <button key={k} onClick={() => go(selected, k)} className={`py-3 text-sm border-b-2 -mb-px ${tab === k ? "border-emerald-700 text-emerald-800 font-bold" : "border-transparent text-gray-500 hover:text-gray-900"}`}>
@@ -186,6 +189,8 @@ function Lessons() {
               </div>
               {tab === "types" ? (
                 <TypeAnalysis studentId={selected} />
+              ) : tab === "clinic" ? (
+                <ClinicPanel key={selected} studentId={selected} onMade={loadRows} />
               ) : (
                 <div className="p-4">
                   <input value={sheetQuery} onChange={(e) => setSheetQuery(e.target.value)} placeholder="학습지명 검색" aria-label="학습지명 검색" className="mb-3 w-full max-w-xs border border-gray-300 rounded-lg px-3 py-1.5 text-sm" />

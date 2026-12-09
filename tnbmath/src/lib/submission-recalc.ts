@@ -1,5 +1,6 @@
 // 채점을 고친 뒤(선생님 정정·확인) 제출 점수·성취도·오답노트를 다시 맞춘다.
 import { prisma } from "@/lib/db";
+import { resolveClinicNotes } from "@/lib/wrong-clinic-server";
 import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
 
 // 오답노트 동기화: 맞으면 지우고, 틀리면(확인 대기 아님) 만든다
@@ -31,5 +32,6 @@ export async function recalcSubmission(submissionId: string) {
     where: { submissionId },
     data: { overallRate: breakdown.overall.rate, byArea: JSON.stringify(breakdown.areas) },
   });
+  await resolveClinicNotes(submissionId); // 오답 클리닉 학습지면 다 맞힌 원래 오답을 복습 완료로
   return { score, correctCount, totalPoints: sub.totalPoints };
 }
