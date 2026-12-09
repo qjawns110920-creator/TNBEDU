@@ -1,5 +1,6 @@
 // 과제 채점·저장(학생 앱 제출과 선생님의 종이 답 입력이 같은 규칙을 쓴다)
 import { prisma } from "@/lib/db";
+import { resolveClinicNotes } from "@/lib/wrong-clinic-server";
 import { isAnswerCorrect } from "@/lib/grading";
 import { gradeFreeAnswer } from "@/lib/math-answer";
 import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
@@ -237,5 +238,6 @@ export async function gradeAndSave(
     });
   }
 
+  await resolveClinicNotes(submission.id); // 오답 클리닉 학습지면 다 맞힌 원래 오답을 복습 완료로
   return resultPayload(submission, results, false);
 }

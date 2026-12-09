@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { resolveClinicNotes } from "@/lib/wrong-clinic-server";
 import { requireStaff, canAccessClass } from "@/lib/api-auth";
 import { isTarget } from "@/lib/assignment-targets";
 import { buildMetas, loadAssignment } from "@/lib/submission-grade";
@@ -152,5 +153,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       data: { studentId, submissionId: subId, subject: assignment.assessment.subject, overallRate: breakdown.overall.rate, byArea: JSON.stringify(breakdown.areas) },
     });
   }
+  await resolveClinicNotes(subId); // 오답 클리닉 학습지면 다 맞힌 원래 오답을 복습 완료로
   return NextResponse.json(await view(assignment, studentId, await latestSubmission(id, studentId)));
 }

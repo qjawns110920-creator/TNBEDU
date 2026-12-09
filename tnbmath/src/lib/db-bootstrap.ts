@@ -31,6 +31,7 @@ export const ADDED_COLUMNS: { table: string; column: string; type: string }[] = 
   { table: "Worksheet", column: "deletedAt", type: "DATETIME" },
   { table: "MathProblem", column: "answerSource", type: "TEXT" },
   { table: "MathProblem", column: "figureSpec", type: "TEXT" },
+  { table: "WorksheetItem", column: "clinicOf", type: "TEXT" },
 ];
 
 // 순수 함수: 표마다 지금 있는 칸 이름을 받아 덧붙일 문장을 만든다(표가 없으면 건너뜀)

@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
-import { detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { isCategory } from "@/lib/worksheet-summary";
-import { worksheetPoints } from "@/lib/worksheet-compose";
+import { createBankWorksheet } from "@/lib/worksheet-create";
 
 // 수학 문제은행에서 고른 문제로 학습지(Worksheet) 만들기.
 // body: { title, grade?, category?, items: [{ mathProblemId, answer }] } — 순서대로 1번부터.
@@ -29,45 +27,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "모든 문제에 정답이 있어야 해요(채점에 필요)" }, { status: 400 });
   }
 
-  const ids = items.map((it) => it.mathProblemId!);
-  const problems = await prisma.mathProblem.findMany({
-    where: { id: { in: ids } },
-    select: { id: true, problemLatex: true, source: true, difficulty: true },
+  const r = await createBankWorksheet({
+    title,
+    grade: body?.grade?.trim() || null,
+    category: isCategory(body?.category) ? body!.category : null,
+    createdById: staff.sub,
+    items: items.map((it) => ({ mathProblemId: it.mathProblemId!, answer: String(it.answer) })),
   });
-  const byId = new Map(problems.map((p) => [p.id, p]));
-  const missing = ids.filter((id) => !byId.has(id));
-  if (missing.length > 0) {
-    return NextResponse.json({ error: `없는 문제가 ${missing.length}개 있어요(삭제됐을 수 있음)` }, { status: 400 });
-  }
-
-  const points = worksheetPoints(ids.map((id) => byId.get(id)!.difficulty));
-  const sources = [...new Set(problems.map((p) => p.source).filter(Boolean))];
-  const worksheet = await prisma.worksheet.create({
-    data: {
-      subject: "math",
-      title,
-      grade: body?.grade?.trim() || null,
-      category: isCategory(body?.category) ? body!.category : null,
-      createdById: staff.sub,
-      source: sources.length === 1 ? sources[0] : sources.length > 1 ? "문제은행(여러 출처)" : "문제은행",
-      itemCount: items.length,
-      items: {
-        create: items.map((it, i) => {
-          const latex = byId.get(it.mathProblemId!)!.problemLatex;
-          const choicesCount = detectChoicesCount(latex);
-          return {
-            number: i + 1,
-            // 선생님이 확인·입력한 값: 1~5는 선지 번호로(값 3이 ⑤ 선지 내용이어도 ③)
-            answer: normalizeAnswer(String(it.answer), choicesCount),
-            points: points[i],
-            choicesCount,
-            mathProblemId: it.mathProblemId!,
-          };
-        }),
-      },
-    },
-    select: { id: true, title: true },
-  });
+  if ("error" in r) return NextResponse.json({ error: r.error }, { status: 400 });
+  const { worksheet } = r;
 
   return NextResponse.json({ worksheet }, { status: 201 });
 }

@@ -397,6 +397,7 @@ model WorksheetItem {
   points       Int    @default(1)
   choicesCount Int?   // 객관식이면 선지 수(예: 5=①~⑤), 주관식이면 null
   mathProblemId String? // 문제은행에서 골라 만든 학습지면 원본 MathProblem
+  clinicOf     String? // 오답 클리닉 문항이면 원래 오답(Answer.id) JSON 배열 — 모두 맞히면 그 오답노트 복습 완료
 
   worksheet    Worksheet          @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
   itemTags     WorksheetItemTag[]
