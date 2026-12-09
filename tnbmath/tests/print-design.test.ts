@@ -37,3 +37,11 @@ describe("print-design", () => {
     expect(sheetUnit([], null).crumb).toBe("종합");
   });
 });
+
+describe("양면 인쇄 쪽 번호", () => {
+  it("양면이면 짝수 쪽만 왼쪽(바깥쪽), 아니면 늘 오른쪽", async () => {
+    const { isLeftPage } = await import("@/components/print/WorksheetDesign");
+    expect([1, 2, 3, 4].map((p) => isLeftPage(p, true))).toEqual([false, true, false, true]);
+    expect([1, 2, 3].map((p) => isLeftPage(p, false))).toEqual([false, false, false]);
+  });
+});

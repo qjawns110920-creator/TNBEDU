@@ -12,7 +12,7 @@ import { stripFigurePlaceholder } from "@/lib/math-worksheet";
 import { packColumns, type PackResult } from "@/lib/print-layout";
 import { COLORS, DEFAULT_COLOR, DEFAULT_DESIGN, DESIGNS, colorOf, colorVars, isDesign, sheetUnit, type DesignId } from "@/lib/print-design";
 import { DESIGN_CSS } from "@/components/print/design-css";
-import { AnswerGrid, FirstHeader, Footer, NextHeader, ProblemHead, SolutionList, Thumb } from "@/components/print/WorksheetDesign";
+import { AnswerGrid, FirstHeader, Footer, isLeftPage, NextHeader, ProblemHead, SolutionList, Thumb } from "@/components/print/WorksheetDesign";
 
 interface PrintItem {
   number: number;
@@ -40,6 +40,7 @@ const ACADEMY_KEY = "worksheet-print-academy";
 const SPACING_KEY = "worksheet-print-spacing";
 const DESIGN_KEY = "worksheet-print-design";
 const COLOR_KEY = "worksheet-print-color";
+const MIRROR_KEY = "worksheet-print-mirror";
 const DEFAULT_ACADEMY = "T&BEDU 수학";
 
 // A4 세로(210×297mm). 위아래 여백 12mm는 프린터(@page)가, 좌우 12mm는 종이 안쪽 여백으로 →
@@ -127,6 +128,8 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
   const [color, setColor] = useState(DEFAULT_COLOR);
   const [withAnswers, setWithAnswers] = useState(true);
   const [withSolutions, setWithSolutions] = useState(true); // 기본: 문제 → 빠른답지 → 해설지를 한 PDF로
+  // 양면 인쇄: 짝수 쪽(책의 왼쪽 쪽)은 쪽 번호·견출지를 왼쪽 끝에 → 펼쳤을 때 늘 바깥쪽
+  const [mirror, setMirror] = useState(false);
   const [overflow, setOverflow] = useState<number[]>([]);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -154,6 +157,7 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
         if (isDesign(dz)) setDesign(dz);
         const c = readSetting(COLOR_KEY);
         if (c) setColor(colorOf(c).id);
+        setMirror(readSetting(MIRROR_KEY) === "1");
         setData(d);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "오류"));
@@ -220,6 +224,10 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
   function changeColor(v: string) {
     setColor(v);
     saveSetting(COLOR_KEY, v);
+  }
+  function changeMirror(v: boolean) {
+    setMirror(v);
+    saveSetting(MIRROR_KEY, v ? "1" : "0");
   }
 
   if (error) {
@@ -357,6 +365,29 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
               aria-label="머리말 학원 이름"
             />
           </label>
+          <span className="flex items-center gap-1" role="group" aria-label="학생용 선생님용">
+            {/* 학생용 = 문제만(정답·해설 없음), 선생님용 = 문제 → 빠른답지 → 해설지 */}
+            <button
+              onClick={() => {
+                setWithAnswers(false);
+                setWithSolutions(false);
+              }}
+              className={btn(!withAnswers && !withSolutions)}
+              data-testid="edition-student"
+            >
+              학생용
+            </button>
+            <button
+              onClick={() => {
+                setWithAnswers(true);
+                setWithSolutions(true);
+              }}
+              className={btn(withAnswers && withSolutions)}
+              data-testid="edition-teacher"
+            >
+              선생님용
+            </button>
+          </span>
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={withAnswers} onChange={(e) => setWithAnswers(e.target.checked)} />
             빠른답지
@@ -364,6 +395,10 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
           <label className="flex items-center gap-1.5">
             <input type="checkbox" checked={withSolutions} onChange={(e) => setWithSolutions(e.target.checked)} />
             해설지
+          </label>
+          <label className="flex items-center gap-1.5" title="종이 앞뒤로 찍어 책처럼 묶을 때: 짝수 쪽은 쪽 번호와 견출지를 왼쪽 끝에 둡니다">
+            <input type="checkbox" checked={mirror} onChange={(e) => changeMirror(e.target.checked)} data-testid="mirror" />
+            양면 인쇄(쪽 번호 바깥쪽)
           </label>
           <span className="text-xs text-gray-500">
             {printable.length}문제 · 총 {totalPoints}점 · 문제 {problemPages}쪽
@@ -425,8 +460,8 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
                   </div>
                 ))}
               </div>
-              <Thumb design={design} unit={unit} />
-              <Footer academy={academy} title={ws.title} page={pi + 1} />
+              <Thumb design={design} unit={unit} left={isLeftPage(pi + 1, mirror)} />
+              <Footer academy={academy} title={ws.title} page={pi + 1} mirror={mirror} />
             </section>
           ))}
 
@@ -455,8 +490,8 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
                   );
                 })}
               </div>
-              <Thumb design={design} unit={unit} />
-              <Footer academy={academy} title={ws.title} page={pi + 1} />
+              <Thumb design={design} unit={unit} left={isLeftPage(pi + 1, mirror)} />
+              <Footer academy={academy} title={ws.title} page={pi + 1} mirror={mirror} />
             </section>
           ))}
 

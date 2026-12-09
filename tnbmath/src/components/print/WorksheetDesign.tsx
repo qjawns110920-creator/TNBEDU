@@ -166,9 +166,14 @@ export function NextHeader({
   );
 }
 
-export function Footer({ academy, title, page }: { academy: string; title: string; page: number }) {
+// mirror(양면 인쇄)면 짝수 쪽(책의 왼쪽 쪽)은 쪽 번호를 왼쪽 끝에 둔다 → 쪽 번호가 늘 바깥쪽
+export function isLeftPage(page: number, mirror: boolean): boolean {
+  return mirror && page % 2 === 0;
+}
+
+export function Footer({ academy, title, page, mirror = false }: { academy: string; title: string; page: number; mirror?: boolean }) {
   return (
-    <div className="pd-foot">
+    <div className={`pd-foot${isLeftPage(page, mirror) ? " pd-foot-l" : ""}`}>
       <span className="truncate">
         {academy} · {title}
       </span>
@@ -177,9 +182,9 @@ export function Footer({ academy, title, page }: { academy: string; title: strin
   );
 }
 
-// D 교재형만: 종이 오른쪽 끝 색 견출지
-export function Thumb({ design, unit }: { design: DesignId; unit: SheetUnit }) {
-  return design === "D" ? <div className="pd-thumb">{unit.thumb}</div> : null;
+// D 교재형만: 종이 바깥쪽 끝 색 견출지(보통은 오른쪽 끝, 양면 인쇄의 짝수 쪽은 왼쪽 끝)
+export function Thumb({ design, unit, left = false }: { design: DesignId; unit: SheetUnit; left?: boolean }) {
+  return design === "D" ? <div className={`pd-thumb${left ? " pd-thumb-l" : ""}`}>{unit.thumb}</div> : null;
 }
 
 export function numberLabel(design: DesignId, n: number): ReactNode {
