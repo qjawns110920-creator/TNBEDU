@@ -6,12 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { activeNav, hideChrome, visibleSections } from "./nav";
-
-interface Me {
-  id: string;
-  username: string;
-  role: "admin" | "teacher";
-}
+import { clearMe, loadMe, type Me } from "./me-cache";
 
 export default function Header() {
   const pathname = usePathname();
@@ -20,9 +15,7 @@ export default function Header() {
 
   useEffect(() => {
     if (hideChrome(pathname)) return;
-    fetch("/api/auth/me")
-      .then((r) => (r.ok ? r.json() : { user: null }))
-      .then((d) => setMe(d.user));
+    loadMe().then(setMe);
   }, [pathname]);
 
   // 로그인·입학테스트 응시 화면에는 메뉴를 보이지 않는다(응시자가 다른 화면으로 못 가게)
@@ -33,6 +26,7 @@ export default function Header() {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearMe();
     router.push("/login");
     router.refresh();
   }

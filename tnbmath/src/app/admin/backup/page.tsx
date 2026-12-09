@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import SpeedCheck from "@/components/admin/SpeedCheck";
 
 // 관리자: 전체 데이터 백업 내려받기
 export default function BackupPage() {
@@ -76,6 +77,8 @@ export default function BackupPage() {
           보관하세요.
         </p>
       </div>
+
+      <SpeedCheck />
     </div>
   );
 }

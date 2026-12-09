@@ -41,19 +41,22 @@ export async function GET(request: NextRequest) {
   const q = sp.get("q");
   if (q) where.problemLatex = { contains: q };
 
-  const problems = await prisma.mathProblem.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: 300,
-  });
-  // 필터용 distinct 값
-  const all = await prisma.mathProblem.findMany({
-    select: { grade: true, unit: true, source: true },
-    take: 2000,
-  });
-  const grades = [...new Set(all.map((x) => x.grade).filter(Boolean))] as string[];
-  const units = [...new Set(all.map((x) => x.unit).filter(Boolean))] as string[];
-  const sources = [...new Set(all.map((x) => x.source).filter(Boolean))] as string[];
+  // 목록과 필터용 값(학년·단원·출처)을 동시에 묻는다(차례로 물으면 DB 왕복 시간만큼 더 기다림).
+  // 필터용 값은 DB가 묶어서(GROUP BY) 이름만 돌려준다(예전처럼 2000줄을 받아 와서 고르지 않음).
+  const [problems, gradeRows, unitRows, sourceRows] = await Promise.all([
+    prisma.mathProblem.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      take: 300,
+      omit: { dupKey: true, templateCode: true },
+    }),
+    prisma.mathProblem.groupBy({ by: ["grade"] }),
+    prisma.mathProblem.groupBy({ by: ["unit"] }),
+    prisma.mathProblem.groupBy({ by: ["source"] }),
+  ]);
+  const grades = gradeRows.map((x) => x.grade).filter(Boolean) as string[];
+  const units = unitRows.map((x) => x.unit).filter(Boolean) as string[];
+  const sources = sourceRows.map((x) => x.source).filter(Boolean) as string[];
 
   return NextResponse.json({ problems, facets: { grades, units, sources } });
 }
