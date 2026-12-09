@@ -5,7 +5,11 @@ import {
   canMakeVariant,
   checkFormula,
   judgeVariant,
+  makeFigureVariants,
   makeVariantDrafts,
+  pngFromDataUrl,
+  rawVariantFrom,
+  verifyFigureVariants,
   parseSolved,
   parseVariants,
   sameAnswer,
@@ -30,9 +34,9 @@ const v = (o: Partial<RawVariant>): RawVariant => ({
 });
 
 describe("변형할 수 있는 문제", () => {
-  it("그림이 있으면 안 된다", () => {
+  it("그림이 연결된 문제는 된다, [그림] 표시만 있고 그림이 없으면 안 된다", () => {
     expect(canMakeVariant({ problemLatex: "다음 그래프에서\n[그림]\n넓이는?" }).ok).toBe(false);
-    expect(canMakeVariant({ problemLatex: "넓이는?", figureImageId: "img1" }).ok).toBe(false);
+    expect(canMakeVariant({ problemLatex: "다음 그래프에서\n[그림]\n넓이는?", figureImageId: "img1" }).ok).toBe(true);
     expect(canMakeVariant({ problemLatex: "  " }).ok).toBe(false);
     expect(canMakeVariant(FREE).ok).toBe(true);
   });
@@ -184,5 +188,100 @@ describe("저장 규칙", () => {
     expect("error" in variantRecord(original, { ...base, problemLatex: p, answer: "7" })).toBe(true);
     expect("error" in variantRecord(original, { ...base, answer: " " })).toBe(true);
     expect("error" in variantRecord(original, { ...base, problemLatex: "[그림] 넓이는?" })).toBe(true);
+  });
+});
+
+// ───────── 그림 문제 ─────────
+const SPEC = { kind: "graph", view: { xmin: -1, xmax: 5, ymin: -2, ymax: 5 }, items: [{ type: "function", expr: "x^2-4x+3" }] };
+const FIG = { problemLatex: "이차함수 $y=x^2-2x-3$의 그래프가 그림과 같을 때, 두 $x$절편 사이의 거리를 구하시오.\n[그림]", answer: "4", figureImageId: "img1" };
+const IMG = { base64: "AAAA", mediaType: "image/png" as const };
+
+describe("그림 문제 변형", () => {
+  it("숫자 변형 3개, 원본 그림 안내와 설계도 작성법이 들어간다", () => {
+    const p = buildVariantPrompt(FIG);
+    expect(p).toContain('"number", "number", "number"');
+    expect(p).toContain("[원본 그림]");
+    expect(p).toContain('"figure"');
+    expect(p).toContain("items 종류");
+    expect(buildVariantPrompt(FREE)).not.toContain("[원본 그림]");
+  });
+  it("설계도로 새 그림을 그려 붙이고, 못 그리면 이유와 함께 뺀다. 구조 변형으로 와도 숫자 변형", () => {
+    const drops: string[] = [];
+    const out = parseVariants(
+      {
+        variants: [
+          { kind: "structure", problemLatex: "이차함수 $y=x^2-4x+3$의 그래프가 그림과 같을 때, 두 $x$절편 사이의 거리를 구하시오.\n[그림]", answer: "2", figure: SPEC },
+          { kind: "number", problemLatex: "이차함수 $y=x^2-6x+5$ …\n[그림]", answer: "4", figure: { kind: "graph" } },
+          { kind: "number", problemLatex: "이차함수 $y=x^2-6x+8$ …\n[그림]", answer: "2" },
+        ],
+      },
+      FIG,
+      drops
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].kind).toBe("number");
+    expect(out[0].figureSvg).toMatch(/^<svg/);
+    expect(out[0].figure?.items?.length).toBe(1);
+    expect(drops).toHaveLength(2);
+    expect(drops[0]).toContain("변형 2");
+  });
+  it("숫자가 그림에만 있는 문제: 글이 원본과 같아도 그림이 있으면 받는다", () => {
+    const out = parseVariants({ variants: [{ problemLatex: FIG.problemLatex, answer: "2", figure: SPEC }] }, FIG);
+    expect(out).toHaveLength(1);
+  });
+  it("만들기는 원본 그림을 함께 보내고, 모두 못 그리면 이유를 담아 오류", async () => {
+    let seen: unknown = null;
+    const r = await makeFigureVariants(FIG, {
+      generate: async (_p, image) => {
+        seen = image;
+        return { variants: [{ problemLatex: "$y=x^2-4x+3$\n[그림]", answer: "2", figure: SPEC }] };
+      },
+      solve: async () => ({}),
+    }, IMG);
+    expect(seen).toEqual(IMG);
+    expect(r.pending).toHaveLength(1);
+    await expect(
+      makeFigureVariants(FIG, { generate: async () => ({ variants: [{ problemLatex: "x\n[그림]", answer: "1", figure: null }] }), solve: async () => ({}) }, IMG)
+    ).rejects.toThrow("새 그림을 그리지 못해");
+  });
+  it("확인은 새 그림(PNG)을 문제 순서대로 붙여 다시 풀고, 그림 확인 안내를 단다", async () => {
+    const a = v({ problemLatex: "A\n[그림]", answer: "2", answerFormula: "3-1", figure: null });
+    const b = v({ problemLatex: "B\n[그림]", answer: "5", answerFormula: "1+1" }); // 계산식부터 틀림 → 다시 풀지 않음
+    const c = v({ problemLatex: "C\n[그림]", answer: "4", answerFormula: null });
+    let got: { prompt: string; images: unknown[] } | null = null;
+    const drafts = await verifyFigureVariants([a, b, c], [IMG, IMG, null], {
+      generate: async () => ({}),
+      solve: async (prompt, images) => {
+        got = { prompt, images: images ?? [] };
+        return { answers: [{ i: 1, answer: "2" }, { i: 2, answer: "4" }] };
+      },
+    });
+    expect(got!.images).toEqual([IMG, null]);
+    expect(got!.prompt).toContain("[문제 n 그림]");
+    expect(got!.prompt).not.toContain("B\n");
+    expect(drafts.map((d) => d.check)).toEqual(["verified", "mismatch", "verified"]);
+    expect(drafts[2].reasons.join(" ")).toContain("글만으로");
+    expect(drafts.every((d) => d.reasons.some((r) => r.includes("원본과 나란히")))).toBe(true);
+  });
+  it("화면에서 돌아온 변형은 설계도를 다시 읽어 서버가 그림을 다시 그린다", () => {
+    const r = rawVariantFrom({ problemLatex: "A", answer: "2", figure: SPEC, figureSvg: "<svg><script>x</script></svg>" });
+    expect(r?.figureSvg).toMatch(/^<svg/);
+    expect(r?.figureSvg).not.toContain("script");
+    expect(rawVariantFrom({ problemLatex: "A", answer: "2", figure: { kind: "graph" } })).toBeNull();
+    expect(rawVariantFrom({ problemLatex: "", answer: "2" })).toBeNull();
+  });
+  it("PNG data URL만 받는다", () => {
+    expect(pngFromDataUrl("data:image/png;base64,QUJD")).toEqual({ base64: "QUJD", mediaType: "image/png" });
+    expect(pngFromDataUrl("data:image/svg+xml;base64,QUJD")).toBeNull();
+    expect(pngFromDataUrl(3)).toBeNull();
+  });
+  it("저장: 그림 문제는 설계도가 있어야 하고, 서버가 그린 그림과 숫자 변형으로 저장", () => {
+    const original = { id: "p1", source: null, sourceType: null, grade: "고1", unit: "이차함수", difficulty: "중", typeCode: "T1", figureImageId: "img1" };
+    const base = { kind: "structure", check: "verified", edited: false, confirmed: false, problemLatex: "$y=x^2-4x+3$\n[그림]", answer: "2", solution: "" };
+    expect("error" in variantRecord(original, base)).toBe(true);
+    const r = variantRecord(original, { ...base, figure: SPEC });
+    if ("error" in r) throw new Error(r.error);
+    expect(r.figureSvg).toMatch(/^<svg/);
+    expect(r.data.variantKind).toBe("number");
   });
 });

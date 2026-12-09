@@ -110,9 +110,9 @@ export function svgToStoredImage(raw: string): { data: Uint8Array<ArrayBuffer>; 
 
 // 학습지·학생 앱에 실제로 쓸 그림: 선생님이 "새 그림 쓰기"를 켰고 새 그림이 있으면 새 그림, 아니면 원본
 export function effectiveFigureId(p: {
-  figureImageId: string | null;
+  figureImageId?: string | null;
   figureRedrawImageId?: string | null;
   useFigureRedraw?: boolean | null;
 }): string | null {
-  return p.useFigureRedraw && p.figureRedrawImageId ? p.figureRedrawImageId : p.figureImageId;
+  return p.useFigureRedraw && p.figureRedrawImageId ? p.figureRedrawImageId : (p.figureImageId ?? null);
 }

@@ -2,6 +2,7 @@
 
 // 문제은행 카드 아래에 열리는 "AI 변형 문제" 패널.
 // 만들기 → (원본·변형 나란히) 확인 → 저장 / 고쳐서 저장 / 버리기. 저장 전에는 어디에도 남지 않는다.
+// 그림 문제: 만들기 → 새 그림을 이 브라우저에서 PNG로 바꿔 /verify로 정답 확인 → 원본 그림과 새 그림을 나란히 보여 준다.
 import { useEffect, useState } from "react";
 import MathText from "@/components/MathText";
 import { answerView } from "@/lib/math-answer-view";
@@ -9,10 +10,39 @@ import {
   SAVED_CHECK_LABEL,
   VARIANT_CHECK_LABEL,
   VARIANT_KIND_LABEL,
+  type RawVariant,
   type SavedVariantCheck,
   type VariantDraft,
   type VariantKind,
 } from "@/lib/math-variant";
+
+const svgSrc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+// 새 그림(SVG)을 PNG로(AI는 SVG를 못 읽는다). 이 브라우저의 글꼴로 그려서 그림 속 글자가 빠지지 않는다.
+async function svgToPng(svg: string): Promise<string | null> {
+  try {
+    const img = new Image();
+    await new Promise<void>((ok, bad) => {
+      img.onload = () => ok();
+      img.onerror = () => bad(new Error("그림을 읽지 못했어요"));
+      img.src = svgSrc(svg);
+    });
+    const w = img.naturalWidth || 440;
+    const h = img.naturalHeight || 330;
+    const scale = Math.min(2, 1600 / Math.max(w, h));
+    const c = document.createElement("canvas");
+    c.width = Math.round(w * scale);
+    c.height = Math.round(h * scale);
+    const ctx = c.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}
 
 interface Saved {
   id: string;
@@ -20,9 +50,20 @@ interface Saved {
   answer: string | null;
   variantKind: string | null;
   variantCheck: string | null;
+  figureImageId?: string | null;
 }
 
 type Card = VariantDraft & { key: number; edit: { problemLatex: string; answer: string; solution: string }; saving?: boolean; error?: string; confirmed: boolean };
+
+const toCards = (drafts: VariantDraft[]): Card[] => {
+  const base = Date.now();
+  return drafts.map((v, i) => ({
+    ...v,
+    key: base + i,
+    edit: { problemLatex: v.problemLatex, answer: v.answer, solution: v.solution },
+    confirmed: false,
+  }));
+};
 
 const CHECK_STYLE = {
   verified: "bg-emerald-100 text-emerald-800",
@@ -34,11 +75,13 @@ const CHECK_STYLE = {
 export default function VariantPanel({
   problemId,
   originalLatex,
+  originalFigureId,
   onSaved,
   saveLabel = "문제은행에 저장",
 }: {
   problemId: string;
   originalLatex: string;
+  originalFigureId?: string | null; // 그림 문제면 원본 그림(나란히 보기용)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   onSaved?: (problem: any) => void;
   saveLabel?: string;
@@ -46,7 +89,10 @@ export default function VariantPanel({
   const [saved, setSaved] = useState<Saved[]>([]);
   const [cards, setCards] = useState<Card[]>([]);
   const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState(""); // 그림 문제: 진행 단계 안내
+  const [dropped, setDropped] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const hasFigure = !!originalFigureId;
 
   async function loadSaved() {
     const r = await fetch(`/api/math-problems/${problemId}/variants`);
@@ -61,21 +107,45 @@ export default function VariantPanel({
   async function make() {
     setBusy(true);
     setError("");
+    setDropped([]);
+    setStage(hasFigure ? "변형 문제와 새 그림을 만드는 중… (1~2분)" : "");
     try {
       const r = await fetch(`/api/math-problems/${problemId}/variants`, { method: "POST" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "변형 문제를 만들지 못했어요.");
-      const base = Date.now();
-      setCards((d.drafts as VariantDraft[]).map((v, i) => ({
-        ...v,
-        key: base + i,
-        edit: { problemLatex: v.problemLatex, answer: v.answer, solution: v.solution },
-        confirmed: false,
-      })));
+      if (Array.isArray(d.pending)) {
+        // 그림 문제: 새 그림을 PNG로 바꿔 그림과 함께 다시 풀어 보게 한다
+        const pending = d.pending as RawVariant[];
+        setDropped(Array.isArray(d.dropped) ? d.dropped : []);
+        setStage("새 그림을 보여 주며 정답을 확인하는 중…");
+        const images = await Promise.all(pending.map((v) => (v.figureSvg ? svgToPng(v.figureSvg) : Promise.resolve(null))));
+        const vr = await fetch(`/api/math-problems/${problemId}/variants/verify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ variants: pending.map((v) => ({ ...v, figureSvg: undefined })), images }), // 그림은 서버가 설계도로 다시 그린다
+        });
+        const vd = await vr.json().catch(() => ({}));
+        if (vr.ok) setCards(toCards(vd.drafts as VariantDraft[]));
+        else {
+          // 확인이 실패해도 만든 문제는 보여 준다(검증 못 함 → 선생님이 직접 확인)
+          setCards(
+            toCards(
+              pending.map((v) => ({
+                ...v,
+                formulaCheck: "none",
+                solvedAnswer: null,
+                check: "unverifiable",
+                reasons: [`정답 확인을 하지 못했어요(${vd.error || "오류"}). 직접 풀어 보고 확인해 주세요.`, "새 그림을 원본과 나란히 보고 글의 숫자와 맞는지 확인해 주세요."],
+              }))
+            )
+          );
+        }
+      } else setCards(toCards(d.drafts as VariantDraft[]));
     } catch (e) {
       setError(e instanceof Error ? e.message : "변형 문제를 만들지 못했어요.");
     } finally {
       setBusy(false);
+      setStage("");
     }
   }
 
@@ -88,7 +158,7 @@ export default function VariantPanel({
       const r = await fetch(`/api/math-problems/${problemId}/variants/save`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: c.kind, check: c.check, edited: isEdited(c), confirmed: c.confirmed, ...c.edit }),
+        body: JSON.stringify({ kind: c.kind, check: c.check, edited: isEdited(c), confirmed: c.confirmed, ...c.edit, figure: c.figure ?? undefined }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "저장하지 못했어요.");
@@ -104,16 +174,28 @@ export default function VariantPanel({
     <div className="border border-violet-200 bg-violet-50/40 rounded-lg p-3 space-y-3" data-testid="variant-panel">
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-sm font-semibold text-violet-900">AI 변형 문제</span>
-        <span className="text-xs text-gray-500">숫자 변형 2개 + 구조 변형 1개를 만들고 정답을 확인해요. 저장한 것만 문제은행에 들어가요.</span>
+        <span className="text-xs text-gray-500">
+          {hasFigure
+            ? "그림 문제라 숫자 변형 3개와 바뀐 숫자에 맞춘 새 그림을 만들고, 새 그림을 보여 주며 정답을 확인해요. 저장한 것만 문제은행에 들어가요."
+            : "숫자 변형 2개 + 구조 변형 1개를 만들고 정답을 확인해요. 저장한 것만 문제은행에 들어가요."}
+        </span>
         <button
           onClick={make}
           disabled={busy}
           className="ml-auto px-3 py-1.5 text-xs rounded-lg bg-violet-700 text-white hover:bg-violet-800 disabled:opacity-50"
         >
-          {busy ? "만드는 중… (1분쯤 걸려요)" : cards.length ? "새로 3개 더 만들기" : "변형 3개 만들기"}
+          {busy ? (hasFigure ? "만드는 중…" : "만드는 중… (1분쯤 걸려요)") : cards.length ? "새로 3개 더 만들기" : "변형 3개 만들기"}
         </button>
       </div>
+      {stage && <p className="text-xs text-violet-800" data-testid="variant-stage">{stage}</p>}
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {dropped.length > 0 && (
+        <ul className="text-xs text-amber-800 list-disc pl-4" data-testid="variant-dropped">
+          {dropped.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+      )}
 
       {saved.length > 0 && (
         <div className="text-xs text-gray-600">
@@ -127,6 +209,7 @@ export default function VariantPanel({
                 <span className="truncate">
                   <MathText text={s.problemLatex.split("\n")[0]} />
                 </span>
+                {s.figureImageId && <span className="shrink-0 text-gray-400">그림</span>}
                 <span className="shrink-0 text-gray-400">{SAVED_CHECK_LABEL[s.variantCheck as SavedVariantCheck] ?? ""}</span>
               </li>
             ))}
@@ -139,6 +222,10 @@ export default function VariantPanel({
           <summary className="cursor-pointer">원본 문제 보기</summary>
           <div className="mt-1 p-2 bg-white rounded border border-gray-200 text-sm">
             <MathText text={originalLatex} />
+            {originalFigureId && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/math-images/${originalFigureId}`} alt="원본 그림" className="mt-2 max-h-48 max-w-full" />
+            )}
           </div>
         </details>
       )}
@@ -165,6 +252,22 @@ export default function VariantPanel({
             <div className="text-sm leading-relaxed">
               <MathText text={c.edit.problemLatex} />
             </div>
+            {c.figureSvg && (
+              <div className="grid grid-cols-2 gap-2" data-testid="variant-figures">
+                {originalFigureId && (
+                  <figure className="border border-gray-200 rounded p-1 bg-white">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/math-images/${originalFigureId}`} alt="원본 그림" className="max-h-48 max-w-full mx-auto" />
+                    <figcaption className="text-center text-xs text-gray-500">원본 그림</figcaption>
+                  </figure>
+                )}
+                <figure className="border border-violet-300 rounded p-1 bg-white">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={svgSrc(c.figureSvg)} alt="새 그림" className="max-h-48 max-w-full mx-auto" data-testid="variant-new-figure" />
+                  <figcaption className="text-center text-xs text-violet-700">새 그림</figcaption>
+                </figure>
+              </div>
+            )}
             <p className="text-xs text-gray-600">
               정답: <MathText text={answerView(c.edit.answer)} />
               {c.solvedAnswer && c.check === "mismatch" && <span className="text-red-600"> · 다시 풀어 본 답: {c.solvedAnswer}</span>}
@@ -172,6 +275,7 @@ export default function VariantPanel({
             <details className="text-xs">
               <summary className="cursor-pointer text-gray-500">풀이 보기 · 고치기</summary>
               <div className="mt-2 space-y-2">
+                {c.figureSvg && <p className="text-amber-800">그림은 여기서 고칠 수 없어요. 글의 숫자를 고치면 그림과 맞는지 꼭 확인하세요(그림이 틀렸으면 버리고 새로 만들어 주세요).</p>}
                 {c.edit.solution && (
                   <div className="p-2 bg-gray-50 rounded text-gray-700">
                     <MathText text={c.edit.solution} />

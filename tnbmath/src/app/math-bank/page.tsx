@@ -10,6 +10,7 @@ import { answerView } from "@/lib/math-answer-view";
 import VariantPanel from "@/components/math/VariantPanel";
 import ProblemCard from "@/components/math/ProblemCard";
 import { SAVED_CHECK_LABEL, VARIANT_KIND_LABEL, canMakeVariant, type SavedVariantCheck, type VariantKind } from "@/lib/math-variant";
+import { effectiveFigureId } from "@/lib/figure-svg";
 import FigureCropper from "@/components/math/FigureCropper";
 import FigureBulkCheck from "@/components/math/FigureBulkCheck";
 import GradeBulkCheck from "@/components/math/GradeBulkCheck";
@@ -1028,7 +1029,7 @@ export default function MathBankPage() {
                             <button
                               onClick={() => can.ok && setVariantOpen((s) => ({ ...s, [p.id]: !s[p.id] }))}
                               disabled={!can.ok}
-                              title={can.ok ? "AI가 숫자·구조를 바꾼 변형 문제를 만들어요" : can.reason}
+                              title={can.ok ? (p.figureImageId ? "AI가 숫자를 바꾼 변형 문제와 새 그림을 만들어요" : "AI가 숫자·구조를 바꾼 변형 문제를 만들어요") : can.reason}
                               className="text-violet-700 hover:text-violet-900 disabled:text-gray-300 disabled:cursor-not-allowed"
                             >
                               {variantOpen[p.id] ? "변형 닫기" : "AI 변형"}
@@ -1109,7 +1110,7 @@ export default function MathBankPage() {
                         onRedraw={(note) => redrawSaved(p.id, note)}
                       />
                     )}
-                    {variantOpen[p.id] && <VariantPanel problemId={p.id} originalLatex={p.problemLatex} onSaved={() => load(true)} />}
+                    {variantOpen[p.id] && <VariantPanel problemId={p.id} originalLatex={p.problemLatex} originalFigureId={effectiveFigureId(p)} onSaved={() => load(true)} />}
                     {showOriginal[p.id] && p.cropImageId && (
                       <div className="border border-dashed border-gray-300 rounded p-2">
                         <p className="text-xs text-gray-400 mb-1">원본(인식이 맞는지 비교용)</p>
