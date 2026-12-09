@@ -341,6 +341,6 @@ export interface PhotoFillResponse {
 export function getPhotoReadsLeft(assignmentId: string): Promise<{ left: number; enabled: boolean }> {
   return authGet(`/api/student/assessments/${assignmentId}/photo-answers`);
 }
-export function readAnswerPhoto(assignmentId: string, image: string): Promise<PhotoFillResponse> {
-  return authPost(`/api/student/assessments/${assignmentId}/photo-answers`, { image });
+export function readAnswerPhoto(assignmentId: string, images: string[]): Promise<PhotoFillResponse> {
+  return authPost(`/api/student/assessments/${assignmentId}/photo-answers`, { images });
 }

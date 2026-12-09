@@ -1,8 +1,8 @@
 // 학습지 답안지(학생이 답만 표시하는 종이). 배치 규칙은 lib/answer-sheet.ts planAnswerSheet.
-// 객관식은 ①~⑤ 동그라미(칠하거나 동그라미), 주관식은 빈 칸. 한 장에 2부면 가운데 자르는 선.
+// 객관식은 ①~⑤ 동그라미(칠하거나 동그라미), 주관식은 빈 칸. 종이 한 장에 1부, 칸을 크게.
 // 학생 앱 '사진으로 답 채우기'가 이 종이를 읽기 쉽게: 번호를 크게, 칸을 또렷하게.
 import { TBMark } from "@/components/print/WorksheetDesign";
-import { planAnswerSheet, SHEET_CUT_MM, SHEET_HEAD_MM, SHEET_PAGE_H_MM, SHEET_ROW_MM } from "@/lib/answer-sheet";
+import { planAnswerSheet, SHEET_HEAD_MM, SHEET_PAGE_H_MM, SHEET_ROW_MM } from "@/lib/answer-sheet";
 
 export interface AnswerSheetItem {
   number: number;
@@ -15,18 +15,16 @@ export const ANSWER_SHEET_CSS = `
 .pd .as-ttl{min-width:0}
 .pd .as-ttl small{display:block;font-size:8pt;font-weight:900;letter-spacing:.16em;color:var(--act)}
 .pd .as-ttl b{display:block;font-size:14pt;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pd .as-f{display:flex;gap:5mm;font-size:9pt;color:#444;align-items:flex-end;flex:none}
+.pd .as-f{display:flex;gap:5mm;font-size:10pt;color:#444;align-items:flex-end;flex:none}
 .pd .as-f span{display:flex;align-items:flex-end;gap:1.5mm;white-space:nowrap}
 .pd .as-f i{display:inline-block;width:24mm;border-bottom:.3mm solid #888;height:5mm}
 .pd .as-f i.s{width:12mm}
-.pd .as-cols{display:grid;column-gap:8mm}
-.pd .as-row{height:${SHEET_ROW_MM}mm;display:flex;align-items:center;gap:3mm;border-bottom:.25mm solid #e2e2e2}
-.pd .as-no{width:9mm;font-size:12pt;font-weight:900;color:var(--act);text-align:right;flex:none}
-.pd .as-ch{display:flex;gap:2.6mm}
-.pd .as-ch span{width:6.2mm;height:6.2mm;border:.35mm solid #777;border-radius:50%;display:grid;place-items:center;font-size:8pt;color:#666;line-height:1}
-.pd .as-box{flex:1;height:6.6mm;border:.35mm solid #888;border-radius:1mm}
-.pd .as-cut{height:${SHEET_CUT_MM}mm;display:flex;align-items:center;gap:2mm;color:#aaa;font-size:8pt}
-.pd .as-cut::before,.pd .as-cut::after{content:"";flex:1;border-top:.3mm dashed #bbb}
+.pd .as-cols{display:grid;column-gap:10mm}
+.pd .as-row{height:${SHEET_ROW_MM}mm;display:flex;align-items:center;gap:4mm;border-bottom:.25mm solid #e2e2e2}
+.pd .as-no{width:11mm;font-size:16pt;font-weight:900;color:var(--act);text-align:right;flex:none}
+.pd .as-ch{display:flex;gap:3.5mm}
+.pd .as-ch span{width:9mm;height:9mm;border:.4mm solid #777;border-radius:50%;display:grid;place-items:center;font-size:11pt;color:#666;line-height:1}
+.pd .as-box{flex:1;height:11mm;border:.4mm solid #888;border-radius:1mm}
 `;
 
 function Copy({
@@ -111,22 +109,13 @@ export default function AnswerSheetPages({
 }) {
   const plan = planAnswerSheet(items.length);
   const style = { ...paperStyle, height: `${SHEET_PAGE_H_MM}mm`, overflow: "hidden" } as React.CSSProperties;
-  const half = (SHEET_PAGE_H_MM - SHEET_CUT_MM) / 2;
   return (
     <>
       {plan.pages.map((columns, pi) => {
         const part = plan.pages.length > 1 ? ` (${pi + 1}/${plan.pages.length})` : "";
         return (
           <section key={pi} className={paperClass} style={style} data-kind="answer-sheet">
-            {plan.perPage === 2 ? (
-              <>
-                <Copy title={title} academy={academy} items={items} columns={columns} heightMm={half} part={part} />
-                <div className="as-cut">✂ 자르는 선</div>
-                <Copy title={title} academy={academy} items={items} columns={columns} heightMm={half} part={part} />
-              </>
-            ) : (
-              <Copy title={title} academy={academy} items={items} columns={columns} heightMm={SHEET_PAGE_H_MM} part={part} />
-            )}
+            <Copy title={title} academy={academy} items={items} columns={columns} heightMm={SHEET_PAGE_H_MM} part={part} />
           </section>
         );
       })}

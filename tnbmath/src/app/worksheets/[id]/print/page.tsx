@@ -298,7 +298,7 @@ export default function WorksheetPrintPage({
           <button onClick={() => setSheetOnly(true)} className={btn(sheetOnly)} data-testid="sheet-answers" title="학생이 답만 표시하는 종이(객관식 동그라미, 주관식 빈 칸)">
             답안지만
           </button>
-          {sheetOnly && <span className="text-xs text-gray-500">문항이 22개 이하면 한 장에 2부가 나와요(가운데 자르는 선).</span>}
+          {sheetOnly && <span className="text-xs text-gray-500">한 장에 1부씩, 칸을 크게 뽑아요(사진 읽기가 정확해지게).</span>}
         </div>
         {!sheetOnly && (
         <div className="flex flex-wrap items-center gap-2">

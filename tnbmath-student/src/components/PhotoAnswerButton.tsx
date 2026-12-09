@@ -2,27 +2,46 @@ import { useEffect, useRef, useState } from "react";
 import { getPhotoReadsLeft, readAnswerPhoto, type PhotoFillResponse } from "../lib/api";
 
 // "📷 사진으로 답 채우기": 휴대폰 카메라로 답 종이를 찍으면 답 칸을 채운다(제출은 학생이 확인한 뒤 따로).
-// 사진은 긴 변 1600px JPEG로 줄여 보낸다(서버가 받는 크기 제한 + 빠르게).
-const MAX_SIDE = 1600;
+// 사진 한 장을 긴 쪽으로 반씩(가운데 10%는 겹치게) 두 조각으로 나눠 보낸다.
+// AI는 그림 한 장을 긴 변 약 1568px로 줄여 보므로, 나누면 조각마다 글씨가 약 2배 크게 보인다(π·분수·비 오인식 줄이기).
+const MAX_SIDE = 1568;
+const OVERLAP = 0.1;
 
-async function shrink(file: File): Promise<string> {
+async function loadImage(file: File): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(file);
   try {
-    const img = await new Promise<HTMLImageElement>((ok, fail) => {
+    return await new Promise<HTMLImageElement>((ok, fail) => {
       const el = new Image();
       el.onload = () => ok(el);
       el.onerror = () => fail(new Error("사진을 열 수 없어요."));
       el.src = url;
     });
-    const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement("canvas");
-    c.width = Math.round(img.naturalWidth * k);
-    c.height = Math.round(img.naturalHeight * k);
-    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.82);
   } finally {
-    URL.revokeObjectURL(url);
+    // onload 뒤에는 이미 그림을 읽었으므로 주소를 풀어도 된다
+    setTimeout(() => URL.revokeObjectURL(url), 0);
   }
+}
+
+function crop(img: HTMLImageElement, sx: number, sy: number, sw: number, sh: number): string {
+  const k = Math.min(1, MAX_SIDE / Math.max(sw, sh));
+  const c = document.createElement("canvas");
+  c.width = Math.round(sw * k);
+  c.height = Math.round(sh * k);
+  c.getContext("2d")!.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+async function photoPieces(file: File): Promise<string[]> {
+  const img = await loadImage(file);
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const half = 0.5 + OVERLAP / 2;
+  if (h >= w) {
+    const ph = Math.round(h * half);
+    return [crop(img, 0, 0, w, ph), crop(img, 0, h - ph, w, ph)];
+  }
+  const pw = Math.round(w * half);
+  return [crop(img, 0, 0, pw, h), crop(img, w - pw, 0, pw, h)];
 }
 
 export default function PhotoAnswerButton({ assignmentId, onResult }: { assignmentId: string; onResult: (r: PhotoFillResponse) => void }) {
@@ -44,8 +63,8 @@ export default function PhotoAnswerButton({ assignmentId, onResult }: { assignme
     setBusy(true);
     setErr("");
     try {
-      const image = await shrink(file);
-      const r = await readAnswerPhoto(assignmentId, image);
+      const images = await photoPieces(file);
+      const r = await readAnswerPhoto(assignmentId, images);
       setLeft(r.left);
       onResult(r);
     } catch (e) {
