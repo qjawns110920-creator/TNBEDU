@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distributePoints, pickProblems, rankSimilar, similarScore } from "@/lib/worksheet-compose";
+import { distributePoints, pickProblems, rankSimilar, similarScore, worksheetPoints } from "@/lib/worksheet-compose";
 
 // 매번 같은 결과가 나오는 난수(테스트용)
 function seeded(seed = 1) {
@@ -75,5 +75,31 @@ describe("AI 변형 문제가 가장 비슷하다", () => {
     expect(rankSimilar(orig, [sameType, v1], [], 2).map((x) => x.id)).toEqual(["v1", "s"]);
     expect(rankSimilar(v1, [sameType, orig, v2], [], 3).map((x) => x.id).slice(0, 2).sort()).toEqual(["o", "v2"]);
     expect(similarScore(v1, sameType)).toBe(0); // 단원·유형이 없는 변형은 남과는 비슷하지 않음
+  });
+});
+
+describe("학습지 배점: 항상 100점, 남는 점수는 어려운 문제부터", () => {
+  const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
+  it("나눠떨어지면 모두 같다", () => {
+    expect(worksheetPoints(Array(20).fill("중"))).toEqual(Array(20).fill(5));
+  });
+  it("난이도가 같거나 없으면 뒷번호부터 1점 더", () => {
+    const p = worksheetPoints(Array(15).fill(null));
+    expect(p.slice(0, 5)).toEqual([6, 6, 6, 6, 6]);
+    expect(p.slice(5)).toEqual(Array(10).fill(7));
+    expect(sum(p)).toBe(100);
+  });
+  it("어려운 문제가 먼저 1점 더(최상>상>중>중하>하, 모름은 가장 쉬운 쪽)", () => {
+    // 7문제: 14점씩 + 남는 2점
+    const p = worksheetPoints(["상", "하", "최상", null, "중", "킬러", "중"]);
+    expect(p).toEqual([14, 14, 15, 14, 14, 15, 14]); // 최상(2번째 자리)·킬러(=최상)
+    expect(sum(p)).toBe(100);
+    const q = worksheetPoints(["하", "상", "중", "중", "하", "하", "상", "중", "중하"]); // 9문제: 11점씩 + 1점
+    expect(q[6]).toBe(12); // 상 중 뒷번호
+    expect(sum(q)).toBe(100);
+  });
+  it("여러 문제 수에서 합은 항상 100", () => {
+    for (let n = 1; n <= 100; n++) expect(sum(worksheetPoints(Array(n).fill("중")))).toBe(100);
+    expect(worksheetPoints([])).toEqual([]);
   });
 });

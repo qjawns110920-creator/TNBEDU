@@ -1,6 +1,6 @@
 "use client";
 
-// 학습지 구성 화면: 왼쪽에서 문제를 찾아 담고(직접 고르기·자동 만들기), 오른쪽에서 순서·정답·배점을 정해 저장한다.
+// 학습지 구성 화면: 왼쪽에서 문제를 찾아 담고(직접 고르기·자동 만들기), 오른쪽에서 순서·정답을 정해 저장한다(배점은 100점을 자동으로 나눔).
 // 저장하면 바로 인쇄하거나 반에 숙제로 낼 수 있다.
 import { Suspense, useEffect, useMemo, useState } from "react";
 import FavoriteStar, { useFavorites } from "@/components/math/FavoriteStar";
@@ -31,7 +31,7 @@ import { runAutoAnswer } from "@/lib/auto-type-client";
 import MathTypePicker from "@/components/math/MathTypePicker";
 import { answerFromStoredValue, detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
-import { DIFFICULTIES, distributePoints } from "@/lib/worksheet-compose";
+import { DIFFICULTIES, worksheetPoints } from "@/lib/worksheet-compose";
 
 interface Problem {
   id: string;
@@ -55,7 +55,6 @@ interface Problem {
 interface Row {
   problem: Problem;
   answer: string;
-  points: number;
 }
 
 const GRADES = ["초1", "초2", "초3", "초4", "초5", "초6", "중1", "중2", "중3", "고1", "고2", "고3"];
@@ -64,7 +63,7 @@ const DRAFT_KEY = "worksheet-compose-draft"; // 만들다 만 학습지(이 컴�
 
 function rowOf(p: Problem): Row {
   const cc = detectChoicesCount(p.problemLatex);
-  return { problem: p, answer: p.answer ? answerFromStoredValue(p.answer, cc, p.problemLatex) : "", points: 1 };
+  return { problem: p, answer: p.answer ? answerFromStoredValue(p.answer, cc, p.problemLatex) : "" };
 }
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -151,7 +150,13 @@ function Composer() {
   }, [restored, saved, title, grade, category, rows]);
 
   const inSheet = useMemo(() => new Set(rows.map((r) => r.problem.id)), [rows]);
-  const totalPoints = rows.reduce((s, r) => s + (Number(r.points) || 0), 0);
+  // 배점: 항상 100점을 나눈다(남는 점수는 어려운 문제부터). 저장할 때 서버도 같은 규칙으로 다시 계산한다.
+  const points = useMemo(() => worksheetPoints(rows.map((r) => r.problem.difficulty)), [rows]);
+  const pointsNote = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const p of points) counts.set(p, (counts.get(p) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([p, n]) => `${p}점 ${n}문제`).join(", ");
+  }, [points]);
 
   function add(list: Problem[], at?: number) {
     const fresh = list.filter((p) => !inSheet.has(p.id)).map(rowOf);
@@ -221,8 +226,7 @@ function Composer() {
       if (!res.ok) throw new Error(d.error || "바꾸지 못했어요.");
       const picks: (Problem | null)[] = d.problems;
       const changed = picks.filter(Boolean).length;
-      // 배점은 그대로 두고 문제·정답만 바꾼다
-      setRows(rows.map((r, i) => (picks[i] ? { ...rowOf(picks[i] as Problem), points: r.points } : r)));
+      setRows(rows.map((r, i) => (picks[i] ? rowOf(picks[i] as Problem) : r)));
       setSaved(null);
       const miss: number[] = d.missing ?? [];
       setMsg(
@@ -252,7 +256,7 @@ function Composer() {
           title: title.trim(),
           grade: grade || undefined,
           category: category || undefined,
-          items: rows.map((r) => ({ mathProblemId: r.problem.id, answer: r.answer.trim(), points: Number(r.points) || 1 })),
+          items: rows.map((r) => ({ mathProblemId: r.problem.id, answer: r.answer.trim() })),
         }),
       });
       const d = await res.json();
@@ -382,8 +386,13 @@ function Composer() {
 
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-semibold text-gray-800">
-              {rows.length}문제 · 총 {totalPoints}점
+              {rows.length}문제 · 100점 만점
             </span>
+            {rows.length > 0 && (
+              <span className="text-xs text-gray-500" data-testid="points-note" title="100점을 문제 수로 나눠요. 딱 나눠지지 않으면 어려운 문제부터 1점씩 더 줘요.">
+                ({pointsNote})
+              </span>
+            )}
             {blankAnswers > 0 && (
               <button
                 onClick={fillAnswers}
@@ -398,27 +407,10 @@ function Composer() {
               disabled={rows.length === 0 || twinBusy}
               onClick={swapAllTwins}
               data-testid="swap-all-twins"
-              title="담은 문제를 모두 숫자만 다른 쌍둥이 문제로 바꿔요(같은 학습지로 재시험지를 만들 때). 배점은 그대로예요."
+              title="담은 문제를 모두 숫자만 다른 쌍둥이 문제로 바꿔요(같은 학습지로 재시험지를 만들 때). 배점은 100점에 맞춰 다시 나눠요."
               className="text-xs px-2 py-1 rounded border border-emerald-400 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
             >
               {twinBusy ? "바꾸는 중…" : "전체 쌍둥이로 바꾸기"}
-            </button>
-            <button
-              disabled={rows.length === 0}
-              onClick={() => {
-                const pts = distributePoints(100, rows.length);
-                setRows((rs) => rs.map((r, i) => ({ ...r, points: pts[i] })));
-              }}
-              className="ml-auto text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50 disabled:opacity-40"
-            >
-              100점 만점으로 나누기
-            </button>
-            <button
-              disabled={rows.length === 0}
-              onClick={() => setRows((rs) => rs.map((r) => ({ ...r, points: 1 })))}
-              className="text-xs px-2 py-1 rounded border border-gray-300 hover:bg-gray-50 disabled:opacity-40"
-            >
-              모두 1점
             </button>
           </div>
 
@@ -427,7 +419,7 @@ function Composer() {
               왼쪽 &quot;직접 고르기&quot;에서 문제를 누르거나, 1단계 &quot;범위와 조건 고르기&quot;로 한 번에 담으세요.
             </p>
           ) : (
-            <SheetList rows={rows} setRows={setRows} onUpdate={update} onRemove={removeAt} onSimilar={(i) => setTwinId(rows[i].problem.id)} onAddAfter={(i, p) => add([p], i + 1)} />
+            <SheetList rows={rows} points={points} setRows={setRows} onUpdate={update} onRemove={removeAt} onSimilar={(i) => setTwinId(rows[i].problem.id)} onAddAfter={(i, p) => add([p], i + 1)} />
           )}
           {twinIndex >= 0 && (
             <TwinDrawer
@@ -435,7 +427,7 @@ function Composer() {
               target={rows[twinIndex].problem}
               sheetIds={rows.map((r) => r.problem.id)}
               onSwap={(p) => {
-                update(twinIndex, { ...rowOf(p), points: rows[twinIndex].points });
+                update(twinIndex, rowOf(p));
                 setTwinId(p.id); // 창은 바꾼 문제 기준으로 계속
               }}
               onAdd={(p) => add([p], twinIndex + 1)}
@@ -496,6 +488,7 @@ const SHEET_VIEW_KEY = "worksheet-sheet-view";
 // 담은 문제 목록(끌어서 순서 바꾸기)
 function SheetList({
   rows,
+  points,
   setRows,
   onUpdate,
   onRemove,
@@ -503,6 +496,7 @@ function SheetList({
   onAddAfter,
 }: {
   rows: Row[];
+  points: number[];
   setRows: React.Dispatch<React.SetStateAction<Row[]>>;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onRemove: (i: number) => void;
@@ -553,7 +547,7 @@ function SheetList({
       <SortableContext items={rows.map((r) => r.problem.id)} strategy={verticalListSortingStrategy}>
         <ol className="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
           {rows.map((r, i) => (
-            <SheetRow key={r.problem.id} row={r} index={i} view={view} onUpdate={onUpdate} onRemove={onRemove} onSimilar={onSimilar} onAddAfter={onAddAfter} />
+            <SheetRow key={r.problem.id} row={r} index={i} points={points[i] ?? 0} view={view} onUpdate={onUpdate} onRemove={onRemove} onSimilar={onSimilar} onAddAfter={onAddAfter} />
           ))}
         </ol>
       </SortableContext>
@@ -564,6 +558,7 @@ function SheetList({
 function SheetRow({
   row,
   index,
+  points,
   view,
   onUpdate,
   onRemove,
@@ -572,6 +567,7 @@ function SheetRow({
 }: {
   row: Row;
   index: number;
+  points: number;
   view: SheetView;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onRemove: (i: number) => void;
@@ -640,18 +636,7 @@ function SheetRow({
                 AI 풀이 · 확인
               </span>
             )}
-            <label className="flex items-center gap-1">
-              배점
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={row.points}
-                onChange={(e) => onUpdate(index, { points: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })}
-                aria-label={`${index + 1}번 배점`}
-                className="w-14 border border-gray-300 rounded px-1.5 py-0.5"
-              />
-            </label>
+            <span className="text-gray-600" data-testid="row-points">{points}점</span>
           </div>
         }
       >
