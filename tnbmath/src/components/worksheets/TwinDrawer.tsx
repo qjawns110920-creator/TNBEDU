@@ -1,7 +1,7 @@
 "use client";
 
 // 담은 문제 하나의 쌍둥이·유사 문제 창(학습지 만들기 화면 오른쪽에서 열림).
-// 쌍둥이 = 글은 같고 숫자만 다른 문제·AI 변형(lib/math-twin.ts), 유사 = 같은 유형·단원의 다른 문제.
+// 쌍둥이 = 글은 같고 숫자만 다른 문제·AI 변형(lib/math-twin.ts), 유사 = 같은 유형(유형 코드가 같은) 다른 문제.
 // 문제마다 [교체](이 자리를 바꿈) / [추가](바로 뒤에 담음). 난이도 버튼으로 거른다.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -133,11 +133,11 @@ export default function TwinDrawer<P extends CardProblem>({
 
               <section className="space-y-2" data-testid="similar-section">
                 <h4 className="font-semibold text-gray-800">
-                  ● 유사 문제 <span className="text-sm font-normal text-gray-500">같은 유형·단원의 다른 문제</span>
+                  ● 유사 문제 <span className="text-sm font-normal text-gray-500">같은 유형의 다른 문제</span>
                 </h4>
                 {data.similar.length === 0 ? (
                   <p className="text-sm text-gray-500 rounded-lg bg-white border border-dashed border-gray-300 px-3 py-4">
-                    {data.reason ?? `${difficulty ? `${difficulty} 난이도의 ` : ""}유사 문제가 문제은행에 더 없어요.`}
+                    {data.reason ?? `${difficulty ? `${difficulty} 난이도의 ` : ""}같은 유형 문제가 문제은행에 더 없어요.`}
                   </p>
                 ) : (
                   data.similar.map((p) => card(p, "similar"))

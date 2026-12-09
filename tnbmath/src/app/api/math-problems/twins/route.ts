@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
   const panel = twinPanel(target, candidates, { excludeIds: exclude, difficulty, similarLimit: limit });
   const [twins, similar] = await Promise.all([fullProblems(panel.twins.map((p) => p.id)), fullProblems(panel.similar.map((p) => p.id))]);
   const reason =
-    !target.unit && !target.typeCode && !target.variantOfId && !twins.length
-      ? "단원이나 유형이 없는 문제라 유사 문제를 찾기 어려워요. 문제를 고쳐 단원·유형을 넣어 주세요."
+    !target.typeCode && !similar.length
+      ? "유형이 없는 문제라 같은 유형 문제를 찾을 수 없어요. 문제를 고쳐 유형을 넣어 주세요."
       : undefined;
   return NextResponse.json({ twins, similar, moreSimilar: panel.moreSimilar, reason });
 }
