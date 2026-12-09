@@ -14,6 +14,7 @@ export const DESIGN_CSS = `
 .pd .pd-fields i{display:inline-block;width:28mm;border-bottom:.25mm solid #999;height:4mm}
 .pd .pd-fields i.s{width:18mm}
 .pd .pd-foot{position:absolute;left:12mm;right:12mm;bottom:0;height:6mm;display:flex;justify-content:space-between;align-items:center;font-size:7.5pt;color:#888}
+.pd .pd-foot-l{flex-direction:row-reverse}
 .pd .pd-pg{background:var(--ac);color:var(--on);font-weight:700;border-radius:99px;padding:0 3mm;font-size:8pt;line-height:1.6}
 .pd .pd-q{display:flow-root}
 .pd .pd-qh{display:flex;align-items:center;gap:2mm;margin-bottom:1mm;min-height:6mm}
@@ -40,6 +41,7 @@ export const DESIGN_CSS = `
 .pd-D .pd-next{height:9mm;border-bottom:.6mm solid var(--ac);display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:1mm;font-size:8.5pt;color:#555}
 .pd-D .pd-next b{background:var(--ac);color:var(--on);border-radius:.6mm 2mm .6mm .6mm;padding:0 2mm;margin-right:2mm;font-weight:900}
 .pd-D .pd-thumb{position:absolute;right:0;top:45mm;width:6.5mm;padding:3.5mm 0;background:var(--ac);color:var(--on);writing-mode:vertical-rl;font-size:8pt;font-weight:700;letter-spacing:.12em;text-align:center;border-radius:2mm 0 0 2mm}
+.pd-D .pd-thumb-l{right:auto;left:0;border-radius:0 2mm 2mm 0}
 .pd-D .pd-q{border-top:.25mm solid #cfcfcf;padding-top:2mm}
 .pd-D .pd-no{font-size:15pt;border-bottom:.8mm solid var(--ac);line-height:1.05}
 .pd-D .pd-ans{border:.35mm solid var(--ac);color:var(--act)}

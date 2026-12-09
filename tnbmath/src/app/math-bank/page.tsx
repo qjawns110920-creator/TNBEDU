@@ -641,7 +641,8 @@ export default function MathBankPage() {
             id="mb-source"
             value={source}
             onChange={(e) => setSource(e.target.value)}
-            placeholder="출처 (예: 2024 9월 모평)"
+            placeholder="출처 (예: 2025학년도 9월 평가원 모의평가 미적분)"
+            title="평가원 모의평가·수능은 입시 학년도로(2025학년도 수능 = 2024년 11월 시행), 교육청 학력평가는 시행 연도로 적어요"
             className="col-span-2 border border-gray-300 rounded-lg px-3 py-2 text-sm"
           />
           <select
@@ -668,6 +669,11 @@ export default function MathBankPage() {
             ))}
           </select>
         </div>
+        <p className="text-xs text-gray-500" data-testid="source-hint">
+          출처는 한 가지 모양으로 적어 주세요. 예: <b>2025학년도 수능 미적분</b>, <b>2025학년도 9월 평가원 모의평가 수학</b>,{" "}
+          <b>2024년 3월 고3 교육청 학력평가</b>. 평가원·수능은 <b>입시 학년도</b>(2025학년도 수능 = 2024년 11월 시행), 교육청 학력평가는 <b>시행 연도</b>로 적어요.
+          정답지를 따로 올릴 때도 출처가 똑같아야 정답이 맞게 들어가요.
+        </p>
         <p className="text-xs text-gray-500">정답·해설 PDF가 따로 있으면 <b>먼저 &quot;+ 정답·해설 PDF 함께 넣기&quot;로 고른 뒤</b> 문제 PDF를 올리세요. 번호를 맞춰 정답을 미리 넣어 둬요.</p>
         <div className="flex items-center gap-3 flex-wrap">
           <label className={`inline-flex items-center gap-1 px-3 py-2 text-sm rounded-lg border cursor-pointer ${answerFile ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-gray-300 text-gray-700 hover:bg-gray-50"}`}>
