@@ -527,3 +527,16 @@ model AiUsage {
 
   @@index([createdAt])
 }
+
+// ─── 책 한 권 만들기 ───
+// 학습지 여러 개를 단원(Theme)으로 묶어 표지·목차·개념 쪽·Practice 간지·문제·정답과 해설을 한 PDF로 뽑는다.
+// 책은 "묶는 방법"만 기억한다(문제는 학습지에 있음 → 학습지를 고치면 책에도 반영). 책을 지워도 학습지는 그대로.
+model Book {
+  id          String   @id @default(cuid())
+  title       String
+  tagline     String?  // 표지 한 줄 문구
+  themes      String   @default("[]") // 단원 목록 JSON: [{ worksheetId, title, concept, conceptPages }] (src/lib/book-plan.ts)
+  createdById String?  // 만든 선생님(User.id)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

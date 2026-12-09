@@ -7,12 +7,11 @@
 // 디자인(D 교재형·J 라인형·O 상자형)과 색(12가지)은 위에서 고르고 브라우저에 기억한다.
 import { use, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import MathText from "@/components/MathText";
-import { stripFigurePlaceholder } from "@/lib/math-worksheet";
 import { packColumns, type PackResult } from "@/lib/print-layout";
 import { COLORS, DEFAULT_COLOR, DEFAULT_DESIGN, DESIGNS, colorOf, colorVars, isDesign, sheetUnit, type DesignId } from "@/lib/print-design";
 import { DESIGN_CSS } from "@/components/print/design-css";
-import { AnswerGrid, FirstHeader, Footer, isLeftPage, NextHeader, ProblemHead, SolutionList, Thumb } from "@/components/print/WorksheetDesign";
+import { AnswerGrid, FirstHeader, Footer, isLeftPage, NextHeader, SolutionList, Thumb } from "@/components/print/WorksheetDesign";
+import ProblemBody from "@/components/print/ProblemBody";
 
 interface PrintItem {
   number: number;
@@ -79,42 +78,6 @@ function saveSetting(key: string, v: string) {
   } catch {
     /* 저장 못 해도 동작 */
   }
-}
-
-// 문제 한 개(모든 모양 공용). 높이 재기에도 같은 것을 써서, 디자인이 바뀌어도 배치가 맞는다.
-function ProblemBody({
-  it,
-  design,
-  showPoints,
-  figureMaxH,
-  onImageLoad,
-}: {
-  it: PrintItem;
-  design: DesignId;
-  showPoints: boolean;
-  figureMaxH: string;
-  onImageLoad?: () => void;
-}) {
-  const inner = (
-    <>
-      <ProblemHead design={design} n={it.number} typeName={it.typeName} />
-      <div>
-        <MathText text={it.figureImageId ? stripFigurePlaceholder(it.problemLatex!) : it.problemLatex!} />
-        {showPoints && <span className="pd-pt">[{it.points}점]</span>}
-      </div>
-      {it.figureImageId && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={`/api/math-images/${it.figureImageId}`}
-          alt={`${it.number}번 그림`}
-          onLoad={onImageLoad}
-          className="mt-2 mx-auto block"
-          style={{ maxWidth: "100%", maxHeight: figureMaxH }}
-        />
-      )}
-    </>
-  );
-  return <div className="pd-q text-[10.5pt] leading-relaxed">{design === "O" ? <div className="pd-qbox">{inner}</div> : inner}</div>;
 }
 
 export default function WorksheetPrintPage({ params }: { params: Promise<{ id: string }> }) {
