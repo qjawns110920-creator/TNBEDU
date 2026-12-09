@@ -12,11 +12,13 @@ import { COLORS, DEFAULT_COLOR, DEFAULT_DESIGN, DESIGNS, colorOf, colorVars, isD
 import { DESIGN_CSS } from "@/components/print/design-css";
 import { AnswerGrid, FirstHeader, Footer, isLeftPage, NextHeader, SolutionList, Thumb } from "@/components/print/WorksheetDesign";
 import ProblemBody from "@/components/print/ProblemBody";
+import AnswerSheetPages, { ANSWER_SHEET_CSS } from "@/components/print/AnswerSheet";
 
 interface PrintItem {
   number: number;
   answer: string;
   points: number;
+  choicesCount: number | null;
   problemLatex: string | null;
   figureImageId: string | null;
   solution: string | null;
@@ -80,8 +82,17 @@ function saveSetting(key: string, v: string) {
   }
 }
 
-export default function WorksheetPrintPage({ params }: { params: Promise<{ id: string }> }) {
+export default function WorksheetPrintPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ sheet?: string }>;
+}) {
   const { id } = use(params);
+  const sp = use(searchParams);
+  // 답안지만 뽑기(학생이 답만 표시하는 종이). 목록 ⋮ '답안지 인쇄'는 ?sheet=answers로 바로 연다
+  const [sheetOnly, setSheetOnly] = useState(sp.sheet === "answers");
   const [data, setData] = useState<PrintData | null>(null);
   const [error, setError] = useState("");
   const [layout, setLayout] = useState<Layout>("exam");
@@ -205,10 +216,15 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
   }
   if (!data) return <div className="text-center text-gray-400 py-12">불러오는 중...</div>;
 
-  if (printable.length === 0) {
+  if (printable.length === 0 && !sheetOnly) {
     return (
       <div className="text-center py-12 space-y-3">
         <p className="text-gray-600">이 학습지는 외부 문제지로 등록해서 여기서 인쇄할 수 없어요. 문제은행으로 만든 학습지만 인쇄돼요.</p>
+        {data.items.length > 0 && (
+          <button onClick={() => setSheetOnly(true)} className="text-sm text-emerald-700 hover:underline block mx-auto">
+            답안지(답만 표시하는 종이)는 뽑을 수 있어요 →
+          </button>
+        )}
         <Link href="/worksheets" className="text-sm text-blue-600 hover:underline">
           학습지 목록으로
         </Link>
@@ -251,6 +267,7 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
         @page { size: A4; margin: 12mm 0; }
         .pd { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         ${DESIGN_CSS}
+        ${ANSWER_SHEET_CSS}
         @media print {
           .ws-page { box-shadow: none !important; margin: 0 !important; break-after: page; }
           .ws-page:last-child { break-after: auto; }
@@ -274,6 +291,17 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-gray-500">인쇄할 것</span>
+          <button onClick={() => setSheetOnly(false)} className={btn(!sheetOnly)} data-testid="sheet-worksheet" disabled={printable.length === 0}>
+            학습지
+          </button>
+          <button onClick={() => setSheetOnly(true)} className={btn(sheetOnly)} data-testid="sheet-answers" title="학생이 답만 표시하는 종이(객관식 동그라미, 주관식 빈 칸)">
+            답안지만
+          </button>
+          {sheetOnly && <span className="text-xs text-gray-500">문항이 22개 이하면 한 장에 2부가 나와요(가운데 자르는 선).</span>}
+        </div>
+        {!sheetOnly && (
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">모양</span>
           <button onClick={() => changeLayout("exam")} className={btn(layout === "exam")}>
             시험지형 2단
@@ -295,6 +323,7 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
             </>
           )}
         </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-gray-500">디자인</span>
           {DESIGNS.map((d) => (
@@ -328,6 +357,8 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
               aria-label="머리말 학원 이름"
             />
           </label>
+          {!sheetOnly && (
+          <>
           <span className="flex items-center gap-1" role="group" aria-label="학생용 선생님용">
             {/* 학생용 = 문제만(정답·해설 없음), 선생님용 = 문제 → 빠른답지 → 해설지 */}
             <button
@@ -363,13 +394,15 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
             <input type="checkbox" checked={mirror} onChange={(e) => changeMirror(e.target.checked)} data-testid="mirror" />
             양면 인쇄(쪽 번호 바깥쪽)
           </label>
+          </>
+          )}
           <span className="text-xs text-gray-500">
             {printable.length}문제 · 총 {totalPoints}점 · 문제 {problemPages}쪽
           </span>
         </div>
       </div>
 
-      {tooTall.length > 0 && (
+      {!sheetOnly && tooTall.length > 0 && (
         <p className="print:hidden mb-4 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
           {tooTall.map((n) => `${n}번`).join(", ")} 문제가 {layout === "exam" ? "한 단" : "칸"}보다 길어 잘릴 수 있어요.
           {layout === "exam"
@@ -396,6 +429,16 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
       )}
 
       <div ref={sheetRef} className="flex flex-col items-center gap-6 print:gap-0">
+        {sheetOnly ? (
+          <AnswerSheetPages
+            title={ws.title}
+            academy={academy}
+            items={data.items.map((it) => ({ number: it.number, choicesCount: it.choicesCount }))}
+            paperClass={paper}
+            paperStyle={paperStyle}
+          />
+        ) : (
+        <>
         {/* 시험지형 2단 */}
         {layout === "exam" &&
           pack?.pages.map((pg, pi) => (
@@ -476,6 +519,8 @@ export default function WorksheetPrintPage({ params }: { params: Promise<{ id: s
             </div>
             <SolutionList design={design} items={sheetItems} />
           </section>
+        )}
+        </>
         )}
       </div>
     </div>

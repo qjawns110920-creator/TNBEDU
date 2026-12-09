@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       title: true,
       grade: true,
       source: true,
-      items: { orderBy: { number: "asc" }, select: { number: true, answer: true, points: true, mathProblemId: true } },
+      items: { orderBy: { number: "asc" }, select: { number: true, answer: true, points: true, mathProblemId: true, choicesCount: true } },
     },
   });
   if (!worksheet) return NextResponse.json({ error: "학습지를 찾을 수 없습니다" }, { status: 404 });
@@ -50,6 +50,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         number: it.number,
         answer: it.answer,
         points: it.points,
+        choicesCount: it.choicesCount, // 답안지: 객관식이면 선지 수
         problemLatex: p?.problemLatex ?? null,
         figureImageId: p?.figureImageId ?? null,
         solution: p?.solution ?? null,
