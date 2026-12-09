@@ -366,7 +366,8 @@ export async function solveForAnswers(prompt: string): Promise<unknown> {
 }
 
 // 학생이 찍은 "번호. 답" 종이 사진 읽기(학생 앱 사진으로 답 채우기). 글은 photo-answers.ts photoPrompt, 정리는 cleanPhotoAnswers
-export async function readAnswerPhoto(input: { base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp"; prompt: string }): Promise<unknown> {
+export type PhotoPiece = { base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+export async function readAnswerPhoto(input: { pieces: PhotoPiece[]; prompt: string }): Promise<unknown> {
   const parsed = await askJson(
     "photoAnswer",
     {
@@ -376,7 +377,7 @@ export async function readAnswerPhoto(input: { base64: string; mediaType: "image
         {
           role: "user",
           content: [
-            { type: "image", source: { type: "base64", media_type: input.mediaType, data: input.base64 } },
+            ...input.pieces.map((p) => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.mediaType, data: p.base64 } })),
             { type: "text", text: input.prompt },
           ],
         },

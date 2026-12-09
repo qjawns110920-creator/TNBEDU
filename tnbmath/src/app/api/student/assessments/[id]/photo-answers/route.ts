@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getStudentFromRequest } from "@/lib/student-auth";
-import { readAnswerPhoto } from "@/lib/claude";
-import { cleanPhotoAnswers, photoPrompt, PHOTO_MAX_BYTES, PHOTO_READS_PER_ASSIGNMENT } from "@/lib/photo-answers";
+import { readAnswerPhoto, type PhotoPiece } from "@/lib/claude";
+import { cleanPhotoAnswers, photoPrompt, PHOTO_MAX_BYTES, PHOTO_MAX_PIECES, PHOTO_READS_PER_ASSIGNMENT } from "@/lib/photo-answers";
 
 // 학생 앱 "사진으로 답 채우기". [id] = assignmentId
-// GET: 남은 횟수 / POST { image: "data:image/jpeg;base64,..." } → { fills, missing, extra, left }
+// GET: 남은 횟수 / POST { images: ["data:image/jpeg;base64,...", ...] } (예전 앱은 { image }) → { fills, missing, extra, left }
 // 답은 채우기만 한다(제출은 학생이 확인한 뒤 따로). 사진은 저장하지 않는다.
 
 export const maxDuration = 60;
@@ -58,11 +58,18 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   if (submitted) return NextResponse.json({ error: "이미 제출한 숙제예요." }, { status: 409 });
 
   const body = await request.json().catch(() => ({}));
-  const m = typeof body.image === "string" ? body.image.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/) : null;
-  if (!m) return NextResponse.json({ error: "사진을 읽을 수 없어요. 다시 찍어 주세요." }, { status: 400 });
-  const mediaType = m[1] as "image/jpeg" | "image/png" | "image/webp";
-  const base64 = m[2];
-  if (base64.length * 0.75 > PHOTO_MAX_BYTES) return NextResponse.json({ error: "사진이 너무 커요. 다시 찍어 주세요." }, { status: 413 });
+  // 조각 목록(새 앱) 또는 사진 한 장(예전 앱)
+  const raw: unknown[] = Array.isArray(body.images) ? body.images : typeof body.image === "string" ? [body.image] : [];
+  const pieces: PhotoPiece[] = [];
+  for (const v of raw.slice(0, PHOTO_MAX_PIECES)) {
+    const m = typeof v === "string" ? v.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/) : null;
+    if (!m) return NextResponse.json({ error: "사진을 읽을 수 없어요. 다시 찍어 주세요." }, { status: 400 });
+    pieces.push({ mediaType: m[1] as PhotoPiece["mediaType"], base64: m[2] });
+  }
+  if (pieces.length === 0) return NextResponse.json({ error: "사진을 읽을 수 없어요. 다시 찍어 주세요." }, { status: 400 });
+  if (pieces.reduce((n, p) => n + p.base64.length * 0.75, 0) > PHOTO_MAX_BYTES) {
+    return NextResponse.json({ error: "사진이 너무 커요. 다시 찍어 주세요." }, { status: 413 });
+  }
 
   const items = (a.assignment.assessment.worksheet?.items ?? []).map((it) => ({ number: it.number, choicesCount: it.choicesCount }));
   if (items.length === 0) return NextResponse.json({ error: "채울 문항이 없어요." }, { status: 400 });
@@ -74,8 +81,8 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   }
   const rec = await prisma.photoRead.create({ data: { studentId, assignmentId: id } });
   try {
-    const raw = await readAnswerPhoto({ base64, mediaType, prompt: photoPrompt(items) });
-    const result = cleanPhotoAnswers(items, raw);
+    const read = await readAnswerPhoto({ pieces, prompt: photoPrompt(items) });
+    const result = cleanPhotoAnswers(items, read);
     // 번호 → itemId(학생 앱 답 칸 열쇠)
     const idByNumber = new Map((a.assignment.assessment.worksheet?.items ?? []).map((it) => [it.number, it.id]));
     return NextResponse.json({
