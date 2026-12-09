@@ -20,6 +20,7 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import VariantPanel from "@/components/math/VariantPanel";
+import TwinDrawer from "@/components/worksheets/TwinDrawer";
 import ProblemCard from "@/components/math/ProblemCard";
 import MathText from "@/components/MathText";
 import AnswerInput from "@/components/math/AnswerInput";
@@ -197,18 +198,41 @@ function Composer() {
     }
   }
 
-  async function similar(i: number, mode: "add" | "swap") {
+  // 쌍둥이·유사 창(담은 문제 하나). 문제 id로 기억해 순서를 바꿔도 같은 문제를 가리킨다
+  const [twinId, setTwinId] = useState<string | null>(null);
+  const twinIndex = twinId ? rows.findIndex((r) => r.problem.id === twinId) : -1;
+
+  // 학습지 전체를 쌍둥이로(재시험지). 쌍둥이가 없는 문제는 그대로 둔다
+  const [twinBusy, setTwinBusy] = useState(false);
+  async function swapAllTwins() {
+    if (!rows.length) return;
     setError("");
-    const target = rows[i].problem;
-    const exclude = rows.map((r) => r.problem.id).join(",");
-    const d = await (await fetch(`/api/math-problems/similar?id=${target.id}&exclude=${exclude}&limit=1`)).json();
-    const p: Problem | undefined = d.problems?.[0];
-    if (!p) {
-      setError(d.reason || d.error || `${i + 1}번과 비슷한 문제가 문제은행에 더 없어요.`);
-      return;
+    setMsg("");
+    setTwinBusy(true);
+    try {
+      const res = await fetch("/api/math-problems/twins/swap-all", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: rows.map((r) => r.problem.id) }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "바꾸지 못했어요.");
+      const picks: (Problem | null)[] = d.problems;
+      const changed = picks.filter(Boolean).length;
+      // 배점은 그대로 두고 문제·정답만 바꾼다
+      setRows(rows.map((r, i) => (picks[i] ? { ...rowOf(picks[i] as Problem), points: r.points } : r)));
+      setSaved(null);
+      const miss: number[] = d.missing ?? [];
+      setMsg(
+        changed === 0
+          ? "쌍둥이 문제가 있는 문항이 없어요. 담은 문제의 AI 변형으로 쌍둥이를 만들 수 있어요."
+          : `${changed}문제를 쌍둥이로 바꿨어요.` + (miss.length ? ` ${miss.map((i) => i + 1).join(", ")}번은 쌍둥이가 없어 그대로 뒀어요.` : "") + " 제목을 바꿔 새 학습지로 저장하세요."
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "바꾸지 못했어요.");
+    } finally {
+      setTwinBusy(false);
     }
-    if (mode === "add") add([p], i + 1);
-    else update(i, rowOf(p));
   }
 
   async function save() {
@@ -369,6 +393,15 @@ function Composer() {
               </button>
             )}
             <button
+              disabled={rows.length === 0 || twinBusy}
+              onClick={swapAllTwins}
+              data-testid="swap-all-twins"
+              title="담은 문제를 모두 숫자만 다른 쌍둥이 문제로 바꿔요(같은 학습지로 재시험지를 만들 때). 배점은 그대로예요."
+              className="text-xs px-2 py-1 rounded border border-emerald-400 text-emerald-700 hover:bg-emerald-50 disabled:opacity-40"
+            >
+              {twinBusy ? "바꾸는 중…" : "전체 쌍둥이로 바꾸기"}
+            </button>
+            <button
               disabled={rows.length === 0}
               onClick={() => {
                 const pts = distributePoints(100, rows.length);
@@ -392,7 +425,20 @@ function Composer() {
               왼쪽 &quot;직접 고르기&quot;에서 문제를 누르거나, 1단계 &quot;범위와 조건 고르기&quot;로 한 번에 담으세요.
             </p>
           ) : (
-            <SheetList rows={rows} setRows={setRows} onUpdate={update} onRemove={removeAt} onSimilar={similar} onAddAfter={(i, p) => add([p], i + 1)} />
+            <SheetList rows={rows} setRows={setRows} onUpdate={update} onRemove={removeAt} onSimilar={(i) => setTwinId(rows[i].problem.id)} onAddAfter={(i, p) => add([p], i + 1)} />
+          )}
+          {twinIndex >= 0 && (
+            <TwinDrawer
+              number={twinIndex + 1}
+              target={rows[twinIndex].problem}
+              sheetIds={rows.map((r) => r.problem.id)}
+              onSwap={(p) => {
+                update(twinIndex, { ...rowOf(p), points: rows[twinIndex].points });
+                setTwinId(p.id); // 창은 바꾼 문제 기준으로 계속
+              }}
+              onAdd={(p) => add([p], twinIndex + 1)}
+              onClose={() => setTwinId(null)}
+            />
           )}
 
           <p className="text-xs text-gray-500">
@@ -458,7 +504,7 @@ function SheetList({
   setRows: React.Dispatch<React.SetStateAction<Row[]>>;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onRemove: (i: number) => void;
-  onSimilar: (i: number, mode: "add" | "swap") => void;
+  onSimilar: (i: number) => void;
   onAddAfter: (i: number, p: Problem) => void;
 }) {
   const sensors = useSensors(
@@ -527,7 +573,7 @@ function SheetRow({
   view: SheetView;
   onUpdate: (i: number, patch: Partial<Row>) => void;
   onRemove: (i: number) => void;
-  onSimilar: (i: number, mode: "add" | "swap") => void;
+  onSimilar: (i: number) => void;
   onAddAfter: (i: number, p: Problem) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: row.problem.id });
@@ -553,11 +599,8 @@ function SheetRow({
         }
         actions={
           <>
-            <button onClick={() => onSimilar(index, "add")} className="text-emerald-700 hover:underline" title="비슷한 문제를 바로 뒤에 하나 더 담아요(이 문제의 AI 변형이 있으면 그것부터)">
-              비슷한 문제 +1
-            </button>
-            <button onClick={() => onSimilar(index, "swap")} className="text-emerald-700 hover:underline" title="이 문제를 비슷한 다른 문제로 바꿔요">
-              바꾸기
+            <button onClick={() => onSimilar(index)} className="text-emerald-700 hover:underline" data-testid="open-twins" title="숫자만 다른 쌍둥이 문제와 같은 유형의 유사 문제를 보고 교체하거나 추가해요">
+              쌍둥이·유사
             </button>
             <button
               onClick={() => setVariantOpen((v) => !v)}
@@ -656,12 +699,12 @@ function SheetRow({
   );
 }
 
-// AI 변형 문제 안내: 변형은 문제은행에서 만들고, 여기서는 "비슷한 문제 +1"로 담는다
+// AI 변형 문제 안내: 변형은 문제은행에서 만들고, 여기서는 "쌍둥이·유사" 창에서 담는다
 function AiVariantSlot() {
   return (
     <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-4 text-sm text-gray-600">
       <span className="font-semibold text-violet-900">AI 변형 문제</span> · 담은 문제의 <b>AI 변형</b>을 누르면 변형 문제를 만들어 그 문제 바로 뒤에 담아요(문제은행에도 저장).
-      저장해 둔 변형은 <b>비슷한 문제 +1</b>이 먼저 담아요.
+      저장해 둔 변형은 <b>쌍둥이·유사</b> 창의 쌍둥이 목록에 나와요.
     </div>
   );
 }

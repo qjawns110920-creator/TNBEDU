@@ -848,9 +848,14 @@ export default function MathBankPage() {
                   {d.duplicate && (
                     <span
                       className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-200"
-                      title="문제은행에 이미 같은 문제가 있어 저장할 문제에서 빼 두었어요. 그래도 저장하려면 체크하세요."
+                      title={
+                        d.figure
+                          ? "글이 같은 문제가 문제은행에 있어 빼 두었어요. 그림 속 숫자가 다르면 쌍둥이 문제이니 체크해서 저장하세요."
+                          : "문제은행에 이미 같은 문제가 있어 저장할 문제에서 빼 두었어요. 그래도 저장하려면 체크하세요."
+                      }
                     >
-                      이미 있는 문제: {d.duplicate.label}
+                      {d.figure ? "글이 같은 문제 있음" : "이미 있는 문제"}: {d.duplicate.label}
+                      {d.figure && " · 그림 숫자가 다르면 쌍둥이라 체크해서 저장"}
                     </span>
                   )}
                   {d.figureIssues && d.figureIssues.length > 0 && (
