@@ -15,8 +15,8 @@
 import { answerText, gradeFreeAnswer } from "@/lib/math-answer";
 import { duplicateKey, numbersIn } from "@/lib/math-duplicate";
 import { detectChoicesCount, normalizeAnswer, parseChoiceTexts } from "@/lib/math-worksheet";
-import { FIGURE_SPEC_GUIDE, parseFigureSpec, renderFigure, type FigureSpec } from "@/lib/figure-spec";
-import { sanitizeSvg } from "@/lib/figure-svg";
+import { FIGURE_SPEC_GUIDE, type FigureSpec } from "@/lib/figure-spec";
+import { RATIO_LIMIT, figureFromSpec, figureRatioDrift, figureShapeIssue } from "@/lib/figure-origin";
 
 export type VariantKind = "number" | "structure";
 export type VariantCheck = "verified" | "mismatch" | "unverifiable";
@@ -45,6 +45,7 @@ export interface VariantSource {
   difficulty?: string | null;
   typeName?: string | null; // 유형 이름(유형코드표)
   figureImageId?: string | null;
+  figureSpec?: unknown; // 원본 그림 설계도(있으면 변형은 이것을 복사해 숫자만 고친다)
 }
 
 // AI가 돌려준 변형 한 개(정리 뒤)
@@ -58,6 +59,7 @@ export interface RawVariant {
   figure?: FigureSpec | null; // 그림 문제: 새 그림 설계도
   figureSvg?: string | null; // 그 설계도로 그린 그림(화면 표시·PNG 변환용)
   figureIssue?: string | null; // 다시 풀어 볼 때 "새 그림이 원본과 다르거나 글과 안 맞음"으로 본 이유
+  figureNote?: string | null; // 원본 설계도와 비교한 알림(예: 길이 비율이 많이 바뀜)
 }
 
 export interface VariantDraft extends RawVariant {
@@ -107,7 +109,7 @@ ${isChoice ? `- 원본이 5지선다이므로 변형도 ①~⑤ 선지를 본문
 - answerFormula: 정답 값을 문제 속 숫자로 바로 계산하는 식을 숫자와 + - * / ^ ( ) sqrt 만으로 적는다(문자 x 등 금지). 예: "(12+4)/2", "sqrt(48)". 답이 수 하나가 아니면(식, 범위, 여러 개, ㄱㄴㄷ 고르기, 증명) null.
 - solution: 학생이 읽을 풀이를 짧게.
 - change: 원본에서 무엇을 바꿨는지 한 줄(예: "계수 3→5, 상수 2→-4").
-${hasFigure ? FIGURE_VARIANT_RULES : ""}${LATEX_RULES}
+${hasFigure ? (src.figureSpec ? figureFromOriginRules(src.figureSpec) : FIGURE_VARIANT_RULES) : ""}${LATEX_RULES}
 
 반드시 아래 JSON만 출력:
 \`\`\`json
@@ -135,6 +137,22 @@ ${problems.map((p, i) => `[문제 ${i + 1}]\n${p}`).join("\n\n")}
 }
 
 // 그림 문제일 때 덧붙이는 규칙
+// 원본 설계도가 있을 때: 처음부터 그리지 말고 원본 설계도를 복사해 숫자만 고친다(점 이름·배치·표시 그대로)
+function figureFromOriginRules(spec: unknown): string {
+  return `- 그림 문제다. 글과 그림의 숫자는 반드시 서로 맞아야 한다.
+- 아래 [원본 설계도]는 원본 그림을 그대로 옮긴 것이다. 변형마다 이것을 그대로 복사한 뒤 숫자만 고쳐 "figure"에 적는다.
+  · 점 이름(′ 포함)·items의 개수와 종류·순서·표시(길이 표시, 각 표시, 점선)는 바꾸지 않는다.
+  · 바꾼 숫자에 맞게 좌표·길이·글자(text, label)의 숫자만 고친다.
+  · 숫자는 그림 모양이 원본과 비슷하게 남도록 고른다: 선분 길이끼리의 비율이 원본의 ±${Math.round(RATIO_LIMIT * 100)}% 안에 들게(예: 원본 16:20이면 12:20~20:20 사이).
+- 본문(problemLatex)에 원본처럼 "[그림]" 한 줄을 남기고, 그림을 글로 설명하지 않는다.
+- 설계도 작성법(참고):
+${FIGURE_SPEC_GUIDE}
+
+[원본 설계도]
+${JSON.stringify(spec).slice(0, 12000)}
+`;
+}
+
 const FIGURE_VARIANT_RULES = `- 그림 문제다. 그림 속 숫자(길이·각도·좌표·눈금·함수식)도 바꿀 수 있고, 글과 그림의 숫자는 반드시 서로 맞아야 한다.
 - 그림의 모양·배치·점 이름은 원본과 같게 두고, 바뀐 숫자에 맞게 좌표·길이·곡선만 고친다(실제 비율도 새 숫자에 맞게).
 - 본문(problemLatex)에 원본처럼 "[그림]" 한 줄을 남기고, 그림을 글로 설명하지 않는다.
@@ -142,21 +160,7 @@ const FIGURE_VARIANT_RULES = `- 그림 문제다. 그림 속 숫자(길이·각�
 ${FIGURE_SPEC_GUIDE}
 `;
 
-// 설계도 → 그림(SVG). 못 그리면 이유
-export function figureFromSpec(raw: unknown): { spec: FigureSpec; svg: string } | { error: string } {
-  const parsed = parseFigureSpec(raw);
-  if ("error" in parsed) return parsed;
-  let svg: string | null = null;
-  try {
-    svg = sanitizeSvg(renderFigure(parsed.spec));
-  } catch {
-    svg = null;
-  }
-  if (!svg) return { error: "설계도로 그림을 그리지 못했어요" };
-  // 입체는 AI가 쓴 3D 설계도를 그대로 둔다(평면으로 바꾼 설계도에는 앱만 쓰는 곡선이 있어 다시 읽으면 빠진다)
-  const keep = (raw as { kind?: unknown })?.kind === "solid" ? (raw as FigureSpec) : parsed.spec;
-  return { spec: keep, svg };
-}
+export { figureFromSpec };
 
 // ───────── AI 답 정리 ─────────
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
@@ -186,6 +190,7 @@ export function parseVariants(raw: unknown, src: VariantSource, drops: string[] 
     if (!problemLatex || !answer) return;
     let figure: FigureSpec | null = null;
     let figureSvg: string | null = null;
+    let figureNote: string | null = null;
     if (hasFigure) {
       const fig = figureFromSpec(o.figure);
       if ("error" in fig) {
@@ -194,6 +199,15 @@ export function parseVariants(raw: unknown, src: VariantSource, drops: string[] 
       }
       figure = fig.spec;
       figureSvg = fig.svg;
+      if (src.figureSpec) {
+        const shape = figureShapeIssue(src.figureSpec, figure);
+        if (shape) {
+          drops.push(`변형 ${i + 1}: 새 그림이 원본과 모양이 달라 뺐어요(${shape}).`);
+          return;
+        }
+        const drift = figureRatioDrift(src.figureSpec, figure);
+        if (drift > RATIO_LIMIT) figureNote = `그림의 길이 비율이 원본과 ${Math.round(drift * 100)}% 달라요(모양이 꽤 바뀌었을 수 있어요).`;
+      }
     }
     const figKey = figure ? JSON.stringify(figure) : "";
     // 그림 문제는 숫자가 그림에만 있을 수 있어, 글이 같아도 그림이 있으면 받는다(선생님이 원본과 나란히 확인)
@@ -215,7 +229,7 @@ export function parseVariants(raw: unknown, src: VariantSource, drops: string[] 
       answerFormula: f && f.toLowerCase() !== "null" ? f : null,
       solution: str(o.solution),
       change: str(o.change),
-      ...(hasFigure ? { figure, figureSvg } : {}),
+      ...(hasFigure ? { figure, figureSvg, figureNote } : {}),
     });
   });
   return out;
@@ -386,10 +400,10 @@ export async function verifyFigureVariants(
     const k = toSolve.findIndex((x) => x.i === i);
     const d = judgeVariant(v, k >= 0 ? (solved[k] ?? null) : null);
     if (k >= 0 && !pngs[i]) d.reasons.push("새 그림을 보여 주지 못하고 글만으로 풀어 봤어요.");
+    if (v.figureNote) d.reasons.push(v.figureNote);
     const issue = k >= 0 ? (issues[k] ?? null) : null;
     if (issue) {
-      // 그림이 이상하면 자동 통과시키지 않는다(선생님이 확인해야 저장)
-      d.check = "mismatch";
+      // 정답 판정은 그대로 두고 그림 문제만 따로 표시한다(저장은 선생님이 확인해야 됨)
       d.figureIssue = issue;
       d.reasons.unshift(`그림 이상: ${issue}`);
     } else d.reasons.push("새 그림을 원본과 나란히 보고 글의 숫자와 맞는지 확인해 주세요.");
@@ -425,6 +439,7 @@ export function rawVariantFrom(input: unknown): RawVariant | null {
     change: str(o.change),
     figure: fig ? fig.spec : null,
     figureSvg: fig ? fig.svg : null,
+    figureNote: str(o.figureNote).slice(0, 200) || null,
   };
 }
 
@@ -442,6 +457,7 @@ export interface VariantSaveInput {
   answer: unknown;
   solution: unknown;
   figure?: unknown; // 그림 문제: 새 그림 설계도(서버가 다시 읽고 다시 그린다)
+  figureIssue?: unknown; // 정답 확인 때 "그림 이상"이 나왔는지(나왔으면 확인 체크가 있어야 저장)
 }
 
 export interface VariantOriginal {
@@ -475,9 +491,13 @@ export function variantRecord(original: VariantOriginal, input: VariantSaveInput
     if (!/^[①②③④⑤]$/.test(answer)) return { error: "객관식 정답은 ①~⑤ 중 하나로 적어 주세요." } as const;
   }
   const kind: VariantKind = input.kind === "structure" && !figureSvg ? "structure" : "number";
-  const passed = input.check === "verified" && input.edited !== true;
+  const passed = input.check === "verified" && input.edited !== true && !input.figureIssue;
   if (!passed && input.confirmed !== true) {
-    return { error: "자동 검증을 통과하지 못한 문제예요. 직접 풀어 보고 '확인했어요'를 눌러 주세요." } as const;
+    return {
+      error: input.figureIssue
+        ? "새 그림에 이상이 있다고 나온 문제예요. 그림과 글을 직접 확인하고 '확인했어요'를 눌러 주세요."
+        : "자동 검증을 통과하지 못한 문제예요. 직접 풀어 보고 '확인했어요'를 눌러 주세요.",
+    } as const;
   }
   return {
     data: {

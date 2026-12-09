@@ -367,6 +367,17 @@ export const variantAi = {
   },
 };
 
+// 원본 그림 설계도 만들기·검사(src/lib/figure-origin.ts). 변형과 같은 모델·생각으로.
+export const originAi = {
+  spec: (prompt: string, image: VariantImage) => askFigureJson("variant", [imageBlock(image), { type: "text", text: prompt }], "그림 설계도를 읽지 못했어요."),
+  check: (prompt: string, original: VariantImage, render: VariantImage) =>
+    askFigureJson(
+      "variant",
+      [{ type: "text", text: "[원본 그림]" }, imageBlock(original), { type: "text", text: "[다시 그린 그림]" }, imageBlock(render), { type: "text", text: prompt }],
+      "그림 비교 결과를 읽지 못했어요."
+    ),
+};
+
 // 문제은행 문제에 유형코드 붙이기(한 번에 여러 문제). 후보 목록은 캐시해 같은 학년 묶음끼리 싸게 쓴다.
 // 글 만들기·답 검사는 src/lib/math-auto-type.ts
 export async function classifyMathTypes(system: string, user: string): Promise<unknown> {

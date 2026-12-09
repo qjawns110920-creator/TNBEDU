@@ -16,6 +16,7 @@ import {
   variantRecord,
   type RawVariant,
 } from "@/lib/math-variant";
+import { parseFigureSpec } from "@/lib/figure-spec";
 
 const FREE = { problemLatex: "이차방정식 $x^2-5x+6=0$의 두 근의 합을 구하시오.", answer: "5", unit: "이차방정식" };
 const CHOICE = {
@@ -278,7 +279,7 @@ describe("그림 문제 변형", () => {
     expect(back?.figureSvg).toBe(out[0].figureSvg);
     expect(out[0].figureSvg).toContain("stroke-dasharray");
   });
-  it("원본 그림을 함께 주면 그림 검사: 이상하면 '그림 이상'으로 불일치 처리", async () => {
+  it("원본 그림을 함께 주면 그림 검사: 그림 이상은 정답 판정과 따로 표시", async () => {
     const a = v({ problemLatex: "A\n[그림]", answer: "2", answerFormula: null });
     const b = v({ problemLatex: "B\n[그림]", answer: "3", answerFormula: null });
     let seenOriginal: unknown = null;
@@ -295,9 +296,21 @@ describe("그림 문제 변형", () => {
     expect(prompt).toContain("figureOk");
     expect(drafts[0].check).toBe("verified");
     expect(drafts[0].figureIssue).toBeFalsy();
-    expect(drafts[1].check).toBe("mismatch");
+    expect(drafts[1].check).toBe("verified"); // 정답은 맞으면 맞음 그대로
     expect(drafts[1].figureIssue).toBe("선이 엉켜 있어요");
     expect(drafts[1].reasons[0]).toContain("그림 이상");
+  });
+  it("그림 이상이 있으면 확인 체크 없이는 저장 못 한다", () => {
+    const figure = { kind: "geometry", view: { xmin: -1, xmax: 2, ymin: -1, ymax: 2 }, points: { A: [0, 0], B: [1, 1] }, items: [{ type: "segment", from: "A", to: "B" }] };
+    const base = { kind: "number", check: "verified", edited: false, problemLatex: "A\n[그림]", answer: "2", solution: "", figure, figureIssue: true };
+    const no = variantRecord({ ...FIG, id: "o", source: null, sourceType: null, grade: null, unit: null, difficulty: null, typeCode: null }, { ...base, confirmed: false });
+    expect("error" in no && no.error).toContain("확인했어요");
+    const yes = variantRecord({ ...FIG, id: "o", source: null, sourceType: null, grade: null, unit: null, difficulty: null, typeCode: null }, { ...base, confirmed: true });
+    expect("data" in yes ? yes.data?.variantCheck : null).toBe("teacher");
+  });
+  it("′ 붙은 점 이름(G′)도 그림 설계도에서 받는다", () => {
+    const r = parseFigureSpec({ kind: "geometry", view: { xmin: -1, xmax: 2, ymin: -1, ymax: 2 }, points: { G: [0, 0], "G′": [1, 1] }, items: [{ type: "segment", from: "G", to: "G′" }] });
+    expect("spec" in r).toBe(true);
   });
   it("못 그리는 그림(unsupported)은 이유와 함께 빠진다", () => {
     const drops: string[] = [];

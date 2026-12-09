@@ -233,6 +233,7 @@ model MathProblem {
   cropImageId   String? // 문제 영역을 잘라낸 이미지(MathImage) — 인식 확인용
   figureImageId String? // 그림·그래프·표만 잘라낸 이미지(MathImage) — 학습지 인쇄용
   figureRedrawImageId String? // AI가 새로 그린 그림(SVG, MathImage). 원본 figureImageId는 그대로 둔다
+  figureSpec          String? // 원본 그림 설계도 JSON {imageId, spec, checked} — AI 변형이 이것을 복사해 숫자만 고친다
   useFigureRedraw     Boolean  @default(false) // 선생님이 확인하고 '새 그림 쓰기'를 눌렀을 때만 true
   typeCode      String? // 유형코드표(src/data/math-types.json)의 유형 코드, 예 M1-1-01-07
   dupKey        String? // 중복 검사용 비교 글자(src/lib/math-duplicate.ts의 duplicateKey)

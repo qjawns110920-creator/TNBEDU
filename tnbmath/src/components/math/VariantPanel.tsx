@@ -92,7 +92,46 @@ export default function VariantPanel({
   const [stage, setStage] = useState(""); // 그림 문제: 진행 단계 안내
   const [dropped, setDropped] = useState<string[]>([]);
   const [error, setError] = useState("");
+  // 원본 그림 설계도(변형 그림의 바탕). checked: ok 같음 · fixed 한 번 고침 · unchecked 확인 못 함
+  const [origin, setOrigin] = useState<{ svg: string; checked: string; note: string | null } | null>(null);
+  const [originWarn, setOriginWarn] = useState("");
   const hasFigure = !!originalFigureId;
+
+  // 그림 문제: 원본 그림을 설계도로 한 번 옮겨 두고(저장돼 있으면 그대로), 다시 그린 그림을 원본과 비교해 저장한다.
+  // 실패해도 변형은 만든다(예전처럼 그림을 처음부터 그림).
+  async function prepareOrigin(refresh = false) {
+    setOriginWarn("");
+    setStage("원본 그림을 설계도로 옮기는 중… (문제마다 처음 한 번만, 1분쯤)");
+    const r = await fetch(`/api/math-problems/${problemId}/figure-spec`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(refresh ? { refresh: true } : {}),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      setOrigin(null);
+      setOriginWarn(`원본 설계도를 만들지 못해 그림을 처음부터 그려요(${d.error || "오류"}).`);
+      return;
+    }
+    if (d.cached) {
+      setOrigin({ svg: d.svg, checked: d.checked, note: d.note });
+      return;
+    }
+    setStage("옮긴 설계도를 원본 그림과 비교하는 중…");
+    const png = await svgToPng(d.svg);
+    const cr = await fetch(`/api/math-problems/${problemId}/figure-spec`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spec: d.spec, png }),
+    });
+    const cd = await cr.json().catch(() => ({}));
+    if (!cr.ok) {
+      setOrigin(null);
+      setOriginWarn(`원본 설계도를 확인하지 못해 그림을 처음부터 그려요(${cd.error || "오류"}).`);
+      return;
+    }
+    setOrigin({ svg: cd.svg, checked: cd.checked, note: cd.note });
+  }
 
   async function loadSaved() {
     const r = await fetch(`/api/math-problems/${problemId}/variants`);
@@ -108,8 +147,9 @@ export default function VariantPanel({
     setBusy(true);
     setError("");
     setDropped([]);
-    setStage(hasFigure ? "변형 문제와 새 그림을 만드는 중… (1~2분)" : "");
     try {
+      if (hasFigure) await prepareOrigin();
+      setStage(hasFigure ? "변형 문제와 새 그림을 만드는 중… (1~2분)" : "");
       const r = await fetch(`/api/math-problems/${problemId}/variants`, { method: "POST" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "변형 문제를 만들지 못했어요.");
@@ -158,7 +198,7 @@ export default function VariantPanel({
       const r = await fetch(`/api/math-problems/${problemId}/variants/save`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: c.kind, check: c.check, edited: isEdited(c), confirmed: c.confirmed, ...c.edit, figure: c.figure ?? undefined }),
+        body: JSON.stringify({ kind: c.kind, check: c.check, edited: isEdited(c), confirmed: c.confirmed, ...c.edit, figure: c.figure ?? undefined, figureIssue: !!c.figureIssue }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "저장하지 못했어요.");
@@ -188,6 +228,45 @@ export default function VariantPanel({
         </button>
       </div>
       {stage && <p className="text-xs text-violet-800" data-testid="variant-stage">{stage}</p>}
+      {originWarn && <p className="text-xs text-amber-800" data-testid="variant-origin-warn">{originWarn}</p>}
+      {origin && (
+        <details className="text-xs text-gray-600" data-testid="variant-origin">
+          <summary className="cursor-pointer">
+            원본 설계도(변형 그림의 바탕):{" "}
+            {origin.checked === "ok" ? "원본과 같음" : origin.checked === "fixed" ? "원본과 비교해 한 번 고침" : "원본과 비교하지 못함"}
+            {origin.note ? ` — ${origin.note}` : ""}
+          </summary>
+          <div className="mt-1 grid grid-cols-2 gap-2">
+            <figure className="border border-gray-200 rounded p-1 bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/math-images/${originalFigureId}`} alt="원본 그림" className="max-h-40 max-w-full mx-auto" />
+              <figcaption className="text-center text-gray-500">원본 그림</figcaption>
+            </figure>
+            <figure className="border border-gray-300 rounded p-1 bg-white">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={svgSrc(origin.svg)} alt="원본 설계도로 그린 그림" className="max-h-40 max-w-full mx-auto" data-testid="variant-origin-figure" />
+              <figcaption className="text-center text-gray-500">설계도로 다시 그린 원본</figcaption>
+            </figure>
+          </div>
+          <button
+            type="button"
+            className="mt-1 underline text-violet-700 disabled:opacity-50"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await prepareOrigin(true);
+              } finally {
+                setBusy(false);
+                setStage("");
+              }
+            }}
+          >
+            원본 설계도 다시 만들기
+          </button>
+          <span className="ml-1 text-gray-400">(다시 그린 원본이 원본 그림과 다르면 눌러 주세요)</span>
+        </details>
+      )}
       {error && <p className="text-xs text-red-600">{error}</p>}
       {dropped.length > 0 && (
         <ul className="text-xs text-amber-800 list-disc pl-4" data-testid="variant-dropped">
@@ -232,7 +311,7 @@ export default function VariantPanel({
 
       {cards.map((c, i) => {
         const edited = isEdited(c);
-        const autoOk = c.check === "verified" && !edited;
+        const autoOk = c.check === "verified" && !edited && !c.figureIssue;
         return (
           <div key={c.key} className="bg-white rounded-lg border border-gray-200 p-3 space-y-2" data-testid="variant-card">
             <div className="flex items-center gap-1.5 flex-wrap text-xs">

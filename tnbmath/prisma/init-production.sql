@@ -168,6 +168,7 @@ CREATE TABLE IF NOT EXISTS "MathProblem" (
     "cropImageId" TEXT,
     "figureImageId" TEXT,
     "figureRedrawImageId" TEXT,
+    "figureSpec" TEXT,
     "useFigureRedraw" BOOLEAN NOT NULL DEFAULT false,
     "typeCode" TEXT,
     "dupKey" TEXT,
