@@ -58,7 +58,8 @@ export default function AiUsagePage() {
           </div>
 
           <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
-            <h2 className="font-semibold text-gray-800 mb-3">이번 달 쓰임새</h2>
+            <h2 className="font-semibold text-gray-800 mb-1">이번 달 쓰임새</h2>
+            <p className="text-xs text-gray-500 mb-3">같은 작업도 AI 모델이 다르면 따로 보여요. 문제 인식은 &apos;1회 평균&apos;이 한 쪽 값이라 정확·절약 모드를 비교할 수 있어요.</p>
             {data.thisMonth.byKind.length === 0 ? (
               <p className="text-sm text-gray-400">이번 달에는 아직 AI를 쓰지 않았어요.</p>
             ) : (
@@ -74,8 +75,10 @@ export default function AiUsagePage() {
                 </thead>
                 <tbody>
                   {data.thisMonth.byKind.map((k) => (
-                    <tr key={k.kind} className="border-b border-gray-50">
-                      <td className="py-2">{k.label}</td>
+                    <tr key={`${k.kind}|${k.model}`} className="border-b border-gray-50">
+                      <td className="py-2">
+                        {k.label} <span className="text-xs text-gray-400">{k.model}</span>
+                      </td>
                       <td className="py-2 text-right">{k.calls.toLocaleString()}</td>
                       <td className="py-2 text-right">{won(k.usd / k.calls)}</td>
                       <td className="py-2 text-right font-medium">{won(k.usd)}</td>

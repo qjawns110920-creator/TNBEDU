@@ -28,4 +28,17 @@ describe("AI 비용 계산", () => {
     expect(s.byKind[0]).toMatchObject({ calls: 2, inputTokens: 4000, outputTokens: 2000, label: "문제 만들기" });
     expect(s.usd).toBeCloseTo((4000 * 3 + 2000 * 15 + 1000 * 3 + 100 * 15) / 1e6);
   });
+
+  it("Haiku 5.5 단가: 입력 $0.10, 출력 $0.50 (날짜 붙은 이름도)", () => {
+    expect(costUsd({ ...row("mathExtract", 1_000_000, 1_000_000), model: "claude-haiku-5-5-20261101" })).toBeCloseTo(0.6);
+  });
+
+  it("같은 작업도 모델이 다르면 따로 묶는다(정확·절약 비교)", () => {
+    const s = summarize([
+      { ...row("mathExtract", 1000, 100), model: "claude-sonnet-5-5" },
+      { ...row("mathExtract", 1000, 100), model: "claude-haiku-5-5" },
+      { ...row("mathExtract", 1000, 100), model: "claude-haiku-5-5-20261101" },
+    ]);
+    expect(s.byKind.map((k) => [k.model, k.calls])).toEqual([["Sonnet 5.5", 1], ["Haiku 5.5", 2]]);
+  });
 });

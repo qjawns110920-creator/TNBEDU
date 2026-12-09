@@ -148,12 +148,42 @@ export function parseBox(v: unknown): [number, number, number, number] | undefin
   return [x0, y0, x1, y1];
 }
 
+// 문제 인식 모드: 정확(Sonnet 5.5) / 절약(Haiku 5.5, 시험 중). 둘 다 생각(thinking)은 끈다(옮겨 적기라 필요 없고 값만 늘어남).
+// 원장님 결정 2026-12-09: 예전 Sonnet 4.6(쪽당 약 30원)보다 싸게. 정확도는 같은 PDF를 두 모드로 올려 비교.
+export type ExtractMode = "accurate" | "saver";
+export const EXTRACT_MODELS: Record<ExtractMode, { model: string; thinking: Record<string, string> }> = {
+  accurate: { model: "claude-sonnet-5-5", thinking: { type: "between_tools" } }, // Sonnet 5.5는 disabled가 400 → between_tools가 '끄기'
+  saver: { model: "claude-haiku-5-5", thinking: { type: "disabled" } },
+};
+export const isExtractMode = (v: unknown): v is ExtractMode => v === "accurate" || v === "saver";
+
+// 문제 인식 요청 모양. 매 쪽 똑같은 안내문은 system에 두고 캐시해서(두 번째 쪽부터 안내문 값이 아주 싸짐),
+// 쪽마다 다른 힌트(출처·학년·정답 파일)는 user 끝에 둔다. 캐시는 앞부분이 글자 하나까지 같아야 맞는다.
+export function extractRequest(
+  mode: ExtractMode | "fallback",
+  mediaBlock: Anthropic.ContentBlockParam,
+  system: string,
+  hintText: string,
+  maxTokens: number
+): Anthropic.MessageCreateParamsNonStreaming {
+  const m = mode === "fallback" ? null : EXTRACT_MODELS[mode];
+  return {
+    model: m?.model ?? AI_MODEL,
+    max_tokens: maxTokens,
+    ...(m ? { thinking: m.thinking as unknown as Anthropic.ThinkingConfigParam } : {}),
+    system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: [mediaBlock, { type: "text", text: hintText }] }],
+  };
+}
+
 export async function extractMathProblems(input: {
   base64: string;
   mediaType: string;
   hint?: { source?: string; grade?: string; answerKey?: boolean };
+  mode?: ExtractMode;
 }): Promise<{ problems: ExtractedMathProblem[]; answers: PrintedAnswer[] }> {
   const { base64, mediaType, hint } = input;
+  const mode = input.mode ?? "accurate";
   const isPdf = mediaType === "application/pdf";
   const mediaBlock = isPdf
     ? {
@@ -169,7 +199,7 @@ export async function extractMathProblems(input: {
         },
       };
 
-  const instruction = `이 이미지는 한국 고등학교 수학 문제지의 한 쪽입니다. 각 문항을 분리해 추출하세요.
+  const instruction = `이미지는 한국 고등학교 수학 문제지의 한 쪽입니다. 각 문항을 분리해 추출하세요.
 - 수식은 모두 LaTeX로 표기하되, 인라인은 $...$, 블록은 $$...$$ 로 감싼다. 객관식 선지(①~⑤)도 problemLatex에 포함한다.
 - $...$ 밖에서는 LaTeX 명령을 하나도 쓰지 않는다. \\begin{...}(tabular·center 등), \\textbf, \\text, \\langle, \\quad, \\\\ 모두 금지(화면에 글자 그대로 나옴). 줄바꿈은 진짜 줄바꿈, 띄어쓰기는 빈칸으로 한다.- <보기> 상자는 아래 모양으로만 적는다. 첫 줄은 "<보기>" 한 줄, 그다음 줄마다 "ㄱ. ", "ㄴ. ", "ㄷ. " 로 시작하고 수식은 $...$로 감싼다. 본문에서 가리킬 때도 "<보기>"라고 쓴다.
   <보기>
@@ -194,21 +224,30 @@ ${unitListForPrompt()}
   · 해설(풀이)이 인쇄돼 있으면 그 문항의 solution에 그대로 옮긴다(수식은 $...$, 위 LaTeX 규칙 그대로). 문제 본문을 다시 적지는 않는다. 해설이 없으면 solution 생략.
   · 쪽 맨 위에 이전 쪽에서 이어진 해설이 있고 번호를 알 수 있으면 그 번호로 solution만 적는다(answer 생략).
 - 문제 쪽이면 answers는 생략한다.
-${hint?.answerKey ? `- 이 쪽은 '정답 및 해설' 파일의 한 쪽이다. 해설에 문제가 다시 실려 있어도 problems는 빈 배열로 두고 answers(정답과 인쇄된 해설)만 적는다.` : ""}
-${hint?.grade ? `- 학년 힌트: ${hint.grade}` : ""}
-${hint?.source ? `- 출처 힌트: ${hint.source}` : ""}
+- 사용자 메시지에 힌트(정답 파일 여부·학년·출처)가 있으면 따른다.
 반드시 아래 JSON만 출력(다른 텍스트 금지):
 {"problems":[{"number":1,"problemLatex":"...","solution":"...","unit":"...","grade":"중2","difficulty":"중","box":[60,120,480,430],"figureBox":[120,260,420,400]}],"answers":[{"number":63,"answer":"③","solution":"..."}]}`;
 
-  const parsed = await askJson(
-    "mathExtract",
-    {
-      model: AI_MODEL,
-      max_tokens: hint?.answerKey ? 16000 : 8192, // 해설까지 옮기면 답이 길어짐
-      messages: [{ role: "user", content: [mediaBlock, { type: "text", text: instruction }] }],
-    },
-    "문제 인식 결과를 파싱할 수 없습니다."
-  );
+  const hintText = [
+    "이 쪽을 위 규칙대로 JSON으로 적으세요.",
+    hint?.answerKey ? `- 이 쪽은 '정답 및 해설' 파일의 한 쪽이다. 해설에 문제가 다시 실려 있어도 problems는 빈 배열로 두고 answers(정답과 인쇄된 해설)만 적는다.` : "",
+    hint?.grade ? `- 학년 힌트: ${hint.grade}` : "",
+    hint?.source ? `- 출처 힌트: ${hint.source}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const maxTokens = hint?.answerKey ? 16000 : 8192; // 해설까지 옮기면 답이 길어짐
+  const noJson = "문제 인식 결과를 파싱할 수 없습니다.";
+  let parsed;
+  try {
+    parsed = await askJson("mathExtract", extractRequest(mode, mediaBlock, instruction, hintText, maxTokens), noJson);
+  } catch (e) {
+    // 새 모델을 못 쓰는 계정·지역이면(400·404) 예전 모델로 한 번 더. 잔액 부족(400)이면 이것도 실패해 같은 오류가 나온다.
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    if (status !== 400 && status !== 404) throw e;
+    console.error(`문제 인식 ${mode} 모델 실패, 예전 모델로 다시:`, e);
+    parsed = await askJson("mathExtract", extractRequest("fallback", mediaBlock, instruction, hintText, maxTokens), noJson);
+  }
   const raw = Array.isArray(parsed.problems) ? parsed.problems : [];
   const problems: ExtractedMathProblem[] = raw
     .filter((p: { problemLatex?: string }) => (p.problemLatex ?? "").trim())

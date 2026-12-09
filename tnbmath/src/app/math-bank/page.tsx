@@ -116,6 +116,16 @@ async function findDuplicates(
 
 const GRADES = ["초1", "초2", "초3", "초4", "초5", "초6", "중1", "중2", "중3", "고1", "고2", "고3"];
 const SELECTION_KEY = "mathbank-selection";
+// 문제 인식 모드(정확=Sonnet 5.5 / 절약=Haiku 5.5). 마지막 선택을 이 브라우저에 기억
+type ExtractMode = "accurate" | "saver";
+const EXTRACT_MODE_KEY = "mathbank-extract-mode";
+function loadExtractMode(): ExtractMode {
+  try {
+    return localStorage.getItem(EXTRACT_MODE_KEY) === "saver" ? "saver" : "accurate";
+  } catch {
+    return "accurate";
+  }
+}
 
 function loadSelection(): string[] {
   try {
@@ -140,6 +150,7 @@ export default function MathBankPage() {
   const [source, setSource] = useState("");
   const [sourceType, setSourceType] = useState("기출");
   const [uploadGrade, setUploadGrade] = useState(""); // "" = 자동(단원으로 학년을 정함)
+  const [extractMode, setExtractMode] = useState<ExtractMode>("accurate");
   const [ingesting, setIngesting] = useState(false);
   const [ingestLog, setIngestLog] = useState("");
   const stopRef = useRef(false);
@@ -256,6 +267,7 @@ export default function MathBankPage() {
 
   useEffect(() => {
     setSelected(loadSelection());
+    setExtractMode(loadExtractMode());
     const sp0 = new URLSearchParams(window.location.search);
     const t = sp0.get("type");
     if (t) setFType(t);
@@ -323,6 +335,7 @@ export default function MathBankPage() {
               source: meta.source || undefined,
               grade: meta.grade || undefined,
               page,
+              mode: extractMode,
             }),
           });
           const r = await res.json().catch(() => ({}));
@@ -397,7 +410,7 @@ export default function MathBankPage() {
             const res = await fetch("/api/math-problems/ingest", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ base64: img.base64, mediaType: img.mime, page, answerKey: true }),
+              body: JSON.stringify({ base64: img.base64, mediaType: img.mime, page, answerKey: true, mode: extractMode }),
             });
             const r = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(r.error || "인식 실패");
@@ -675,6 +688,34 @@ export default function MathBankPage() {
           <b>2024년 3월 고3 교육청 학력평가</b>. 평가원·수능은 <b>입시 학년도</b>(2025학년도 수능 = 2024년 11월 시행), 교육청 학력평가는 <b>시행 연도</b>로 적어요.
           정답지를 따로 올릴 때도 출처가 똑같아야 정답이 맞게 들어가요.
         </p>
+        <div className="flex items-center gap-3 flex-wrap text-sm" data-testid="extract-mode">
+          <span className="text-gray-700">AI 인식</span>
+          {(
+            [
+              ["accurate", "정확", "쪽당 약 15~20원"],
+              ["saver", "절약(시험 중)", "쪽당 약 1~2원 · 수식이 틀리면 정확으로 다시"],
+            ] as const
+          ).map(([v, label, note]) => (
+            <label key={v} className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="radio"
+                name="extract-mode"
+                value={v}
+                checked={extractMode === v}
+                disabled={ingesting}
+                onChange={() => {
+                  setExtractMode(v);
+                  try {
+                    localStorage.setItem(EXTRACT_MODE_KEY, v);
+                  } catch {}
+                }}
+              />
+              <b className="font-medium">{label}</b>
+              <span className="text-xs text-gray-500">{note}</span>
+            </label>
+          ))}
+          <span className="text-xs text-gray-400">실제 금액은 관리 → AI 사용량에서 모델별로 비교</span>
+        </div>
         <p className="text-xs text-gray-500">정답·해설 PDF가 따로 있으면 <b>먼저 &quot;+ 정답·해설 PDF 함께 넣기&quot;로 고른 뒤</b> 문제 PDF를 올리세요. 번호를 맞춰 정답을 미리 넣어 둬요.</p>
         <div className="flex items-center gap-3 flex-wrap">
           <label className={`inline-flex items-center gap-1 px-3 py-2 text-sm rounded-lg border cursor-pointer ${answerFile ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-gray-300 text-gray-700 hover:bg-gray-50"}`}>

@@ -26,7 +26,24 @@ interface Price {
 const PRICES: Record<string, Price> = {
   "claude-sonnet-4-6": { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
+  // 질문(입력)이 10만 토큰 이하일 때 값. 문제 인식 한 쪽은 수천 토큰이라 이 값으로 충분
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheWrite: 0.125, cacheRead: 0.01 },
 };
+
+const MODEL_NAME: Record<string, string> = {
+  "claude-sonnet-4-6": "Sonnet 4.6",
+  "claude-sonnet-5-5": "Sonnet 5.5",
+  "claude-haiku-5-5": "Haiku 5.5",
+};
+
+// 응답의 모델 이름(날짜가 붙어 올 수 있음)을 단가표 이름으로 맞춘다
+export function baseModel(model: string): string {
+  return PRICES[model] ? model : (Object.keys(PRICES).find((k) => model.startsWith(k)) ?? model);
+}
+
+export function modelName(model: string): string {
+  return MODEL_NAME[baseModel(model)] ?? model;
+}
 // 모르는 모델이면 Sonnet 단가로 어림한다(과소 계산 방지)
 const FALLBACK = PRICES["claude-sonnet-4-6"];
 
@@ -44,7 +61,7 @@ export interface UsageRow {
 
 export function costUsd(r: UsageRow): number {
   // 응답의 모델 이름에 날짜가 붙어 와도(claude-sonnet-5-5-2026…) 단가를 찾게 앞부분으로 맞춘다
-  const p = PRICES[r.model] ?? Object.entries(PRICES).find(([k]) => r.model.startsWith(k))?.[1] ?? FALLBACK;
+  const p = PRICES[baseModel(r.model)] ?? FALLBACK;
   return (
     (r.inputTokens * p.input +
       r.outputTokens * p.output +
@@ -56,6 +73,7 @@ export function costUsd(r: UsageRow): number {
 
 export interface KindSummary {
   kind: string;
+  model: string; // 모델 이름(예: "Sonnet 5.5"). 같은 작업도 모델이 다르면 따로 센다(모델별 1회 평균 비교)
   label: string;
   calls: number;
   inputTokens: number;
@@ -66,10 +84,12 @@ export interface KindSummary {
 export function summarize(rows: UsageRow[]): { byKind: KindSummary[]; calls: number; usd: number } {
   const map = new Map<string, KindSummary>();
   for (const r of rows) {
+    const key = `${r.kind}|${baseModel(r.model)}`;
     const s =
-      map.get(r.kind) ??
+      map.get(key) ??
       {
         kind: r.kind,
+        model: modelName(r.model),
         label: AI_KIND_LABEL[r.kind as AiKind] ?? r.kind,
         calls: 0,
         inputTokens: 0,
@@ -80,7 +100,7 @@ export function summarize(rows: UsageRow[]): { byKind: KindSummary[]; calls: num
     s.inputTokens += r.inputTokens + r.cacheWriteTokens + r.cacheReadTokens;
     s.outputTokens += r.outputTokens;
     s.usd += costUsd(r);
-    map.set(r.kind, s);
+    map.set(key, s);
   }
   const byKind = [...map.values()].sort((a, b) => b.usd - a.usd);
   return {

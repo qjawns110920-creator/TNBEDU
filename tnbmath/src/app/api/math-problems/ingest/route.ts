@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/api-auth";
-import { extractMathProblems } from "@/lib/claude";
+import { extractMathProblems, isExtractMode } from "@/lib/claude";
 
 const ALLOWED = ["image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"];
 
 // 수학 문제지 한 쪽(이미지) 또는 PDF → 비전으로 문항 분리·LaTeX·위치 추출. DB에는 저장하지 않는다:
 // 브라우저가 결과를 보여 주고, 선생님이 고른 문항만 /api/math-problems/save 로 저장한다.
-// body: { base64, mediaType, source?, grade?, page? }
+// body: { base64, mediaType, source?, grade?, page?, answerKey?, mode?: "accurate" | "saver" }
 // 응답의 각 문항 box/figureBox(쪽 안 위치 0~1)로 브라우저가 문제 영역·그림을 잘라 둔다.
 export async function POST(request: NextRequest) {
   const staff = await requireStaff();
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
       base64: body.base64,
       mediaType: body.mediaType,
       hint: { source: body.source, grade: body.grade, answerKey: body.answerKey === true },
+      mode: isExtractMode(body.mode) ? body.mode : "accurate",
     });
   } catch (e) {
     console.error("문제 인식 실패(ingest)", e);
