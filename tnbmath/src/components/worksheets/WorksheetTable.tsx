@@ -235,6 +235,9 @@ function RowMenu({
           <Link role="menuitem" href={`/worksheets/${row.id}/print`} className={item}>
             인쇄하기
           </Link>
+          <Link role="menuitem" href={`/worksheets/${row.id}/print?sheet=answers`} className={item}>
+            답안지 인쇄
+          </Link>
           <label className="block px-3 py-2 text-sm">
             <span className="text-gray-500 text-xs">분류 바꾸기</span>
             <select

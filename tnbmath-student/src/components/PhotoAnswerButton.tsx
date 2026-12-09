@@ -79,7 +79,7 @@ export default function PhotoAnswerButton({ assignmentId, onResult }: { assignme
         data-testid="photo-input"
       />
       <p className="text-xs text-gray-500 leading-relaxed">
-        종이에 <b>1. ③&nbsp;&nbsp;2. 2√3</b>처럼 <b>번호와 답만</b> 또박또박 적고, 종이 전체가 나오게 찍어 주세요. 채운 답은 꼭 확인한 뒤 제출해요. 이미 적은 답은 바꾸지 않아요.
+        선생님이 준 <b>답안지</b>에 표시하거나, 빈 종이에 <b>1. ③&nbsp;&nbsp;2. 2√3</b>처럼 <b>번호와 답만</b> 또박또박 적고, 종이 전체가 나오게 찍어 주세요. 채운 답은 꼭 확인한 뒤 제출해요. 이미 적은 답은 바꾸지 않아요.
       </p>
       {err && <p className="text-xs text-red-600">{err}</p>}
     </div>
