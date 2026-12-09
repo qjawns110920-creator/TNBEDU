@@ -2,7 +2,7 @@
 // 객관식은 ①~⑤ 동그라미(칠하거나 동그라미), 주관식은 빈 칸. 종이 한 장에 1부, 칸을 크게.
 // 학생 앱 '사진으로 답 채우기'가 이 종이를 읽기 쉽게: 번호를 크게, 칸을 또렷하게.
 import { TBMark } from "@/components/print/WorksheetDesign";
-import { planAnswerSheet, SHEET_HEAD_MM, SHEET_PAGE_H_MM, SHEET_ROW_MM } from "@/lib/answer-sheet";
+import { planAnswerSheet, SHEET_FREE_ROW_MM, SHEET_HEAD_MM, SHEET_PAGE_H_MM, SHEET_ROW_MM } from "@/lib/answer-sheet";
 
 export interface AnswerSheetItem {
   number: number;
@@ -24,7 +24,8 @@ export const ANSWER_SHEET_CSS = `
 .pd .as-no{width:11mm;font-size:16pt;font-weight:900;color:var(--act);text-align:right;flex:none}
 .pd .as-ch{display:flex;gap:3.5mm}
 .pd .as-ch span{width:9mm;height:9mm;border:.4mm solid #777;border-radius:50%;display:grid;place-items:center;font-size:11pt;color:#666;line-height:1}
-.pd .as-box{flex:1;height:11mm;border:.4mm solid #888;border-radius:1mm}
+.pd .as-row.free{height:${SHEET_FREE_ROW_MM}mm}
+.pd .as-box{flex:1;height:${SHEET_FREE_ROW_MM - 5}mm;border:.4mm solid #888;border-radius:1mm}
 `;
 
 function Copy({
@@ -72,7 +73,7 @@ function Copy({
             {col.map((idx) => {
               const it = items[idx];
               return (
-                <div key={it.number} className="as-row" data-testid="answer-row">
+                <div key={it.number} className={it.choicesCount ? "as-row" : "as-row free"} data-testid="answer-row">
                   <span className="as-no">{it.number}</span>
                   {it.choicesCount ? (
                     <span className="as-ch">
@@ -107,7 +108,7 @@ export default function AnswerSheetPages({
   paperClass: string;
   paperStyle: React.CSSProperties;
 }) {
-  const plan = planAnswerSheet(items.length);
+  const plan = planAnswerSheet(items.map((it) => !it.choicesCount));
   const style = { ...paperStyle, height: `${SHEET_PAGE_H_MM}mm`, overflow: "hidden" } as React.CSSProperties;
   return (
     <>

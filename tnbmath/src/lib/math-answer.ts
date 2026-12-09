@@ -39,7 +39,11 @@ export function plainAnswer(raw: string): string {
 const SYMBOL: Record<string, string> = {
   pi: "π", theta: "θ", alpha: "α", beta: "β", infty: "∞", times: "×", div: "÷", cdot: "×", pm: "±",
   le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", angle: "∠", triangle: "△", circ: "°",
+  // 고등: 함수 이름은 글자 그대로(sin x, log₂8, ln 2), 극한·적분·합 기호
+  sin: "sin", cos: "cos", tan: "tan", sec: "sec", csc: "csc", cot: "cot", ln: "ln", log: "log", lim: "lim",
+  to: "→", rightarrow: "→", int: "∫", sum: "Σ", prime: "′",
 };
+const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
 const SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const UNIT_TAIL = /^(mm|cm|km|m|kg|g|mL|L)$/;
 export function answerText(raw: string): string {
@@ -47,6 +51,9 @@ export function answerText(raw: string): string {
   if (!/[\\^{}]/.test(s) || /\\begin/.test(s)) return s;
   s = s.replace(/\\(?:left|right|displaystyle)/g, "");
   const simple = (x: string) => /^-?[0-9a-zA-Zπ.√²³]+$/.test(x) || /^\(.*\)$/.test(x);
+  s = s.replace(/\\pi(?![a-zA-Z])/g, "π");
+  // 함수 바로 뒤 분수는 통째로 인수: \sin\frac{π}{6} → sin(π/6) (sinπ/6으로 두면 sin(π)÷6이 된다)
+  s = s.replace(/\\(sin|cos|tan|sec|csc|cot|ln|log)\s*(\\[dt]?frac\s*\{[^{}]*\}\s*\{[^{}]*\})/g, "\\$1($2)");
   for (let i = 0; i < 5; i++) {
     s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_m, a: string, b: string) => {
       const [x, y] = [a.trim(), b.trim()];
@@ -55,6 +62,14 @@ export function answerText(raw: string): string {
     s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, (_m, a: string) => (simple(a.trim()) && !a.includes("√") ? `√${a.trim()}` : `√(${a.trim()})`));
   }
   s = s.replace(/\\sqrt\s*(\d+)/g, "√$1");
+  // 거듭제곱근 ∛2: \sqrt[3]{2} → 2^(1/3)
+  s = s.replace(/\\sqrt\s*\[(\d+)\]\s*\{([^{}]*)\}/g, (_m, n: string, a: string) => `${/^[0-9a-zA-Z]+$/.test(a.trim()) ? a.trim() : `(${a.trim()})`}^(1/${n})`);
+  s = s.replace(/\\mathrm\s*\{e\}/g, "e");
+  // 로그의 밑: \log_{2}8 → log₂8, \log_{a}b → log_(a)b
+  s = s.replace(/\\log\s*_\s*\{?(\d+)\}?/g, (_m, d: string) => `log${[...d].map((c) => SUBSCRIPT[Number(c)]).join("")}`);
+  s = s.replace(/\\log\s*_\s*\{([^{}]*)\}/g, "log_($1)");
+  // 함수 이름 뒤에 글자가 바로 오면 띄운다: \sin x → sin x (\sinx로 붙여 쓰지 않게)
+  s = s.replace(/\\(sin|cos|tan|sec|csc|cot|ln|log)(?![a-zA-Z])\s*/g, "$1 ");
   // \pi, \times … → 기호. 예전에 깨져 저장된 \picm 도 π + cm 로 살린다
   s = s.replace(/\\([a-zA-Z]+)/g, (m, c: string) => {
     if (SYMBOL[c]) return SYMBOL[c];
@@ -62,10 +77,15 @@ export function answerText(raw: string): string {
     return k ? SYMBOL[k] + c.slice(k.length) : m;
   });
   // 거듭제곱 숫자: x^{2}, cm^2, 5^3 → x², cm², 5³
-  s = s.replace(/\^\{?(\d{1,2})\}?(?![0-9])/g, (_m, d: string) => [...d].map((c) => SUPER[Number(c)]).join(""));
+  s = s.replace(/\^(?:\{(\d{1,2})\}|(\d{1,2})(?![0-9]))/g, (_m, a: string, b: string) => [...(a ?? b)].map((c) => SUPER[Number(c)]).join(""));
+  // 그 밖의 지수는 괄호로: e^{2x} → e^(2x) (괄호 없이 e^2x로 두면 뜻이 달라진다)
+  s = s.replace(/\^\{([^{}]+)\}/g, (_m, a: string) => (/^-?[0-9a-zA-Z]$/.test(a.trim()) ? `^${a.trim()}` : `^(${a.trim()})`));
+  // 극한·합의 아래 글자: \lim_{x→0} → lim(x→0)
+  s = s.replace(/(lim|Σ)\s*_\s*\{([^{}]*)\}/g, "$1($2)");
   if (!s.includes("\\")) s = s.replace(/\{([^{}]*)\}/g, "$1");
   return s
     .replace(/\s+/g, " ")
+    .replace(/(sin|cos|tan|sec|csc|cot|ln|log[₀-₉]*|log_\([^()]*\)) (?=[(\d²³^π√])/g, "$1")
     .replace(/([\dπ)])\s+(mm|cm|km|m|kg|g|mL|L)(?=[²³]?(?![a-zA-Z]))/g, "$1$2")
     .trim();
 }
@@ -85,13 +105,18 @@ export function fracToSlash(s: string): string {
 export function normalizeExpr(raw: string): string {
   // 위첨자(x², x³)는 NFKC 정리 전에 ^로 바꾼다(NFKC는 ²를 그냥 2로 바꿔 x2 = 2x가 되어 버린다)
   const SUP: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+  const SUB = "₀₁₂₃₄₅₆₇₈₉";
   let s = raw
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => `^(${[...m].map((c) => SUP[c]).join("")})`)
+    // log₂8 → log_(2)8 (NFKC는 ₂를 그냥 2로 바꿔 log28이 되어 버린다)
+    .replace(/[₀₁₂₃₄₅₆₇₈₉]+/g, (m) => `_(${[...m].map((c) => SUB.indexOf(c)).join("")})`)
     .normalize("NFKC")
     .trim();
   s = s.replace(/^\$+|\$+$/g, "");
   s = plainAnswer(s); // \text{m}·\mathrm{cm} 같은 글자용 명령 걷어 내기
   // LaTeX → 일반 기호
+  // 거듭제곱근 \sqrt[3]{2} → (2)^(1/3)
+  s = s.replace(/\\sqrt\s*\[(\d+)\]\s*\{([^{}]*)\}/g, "(($2)^(1/$1))");
   for (let i = 0; i < 5; i++) {
     s = s.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");
     s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, "√($1)");
@@ -99,6 +124,8 @@ export function normalizeExpr(raw: string): string {
   s = s
     .replace(/\\sqrt\s*(\d+)/g, "√$1")
     .replace(/\\pi/g, "π")
+    .replace(/\\(sin|cos|tan|sec|csc|cot|ln|log)/g, "$1")
+    .replace(/\\mathrm\s*\{?e\}?/g, "e")
     .replace(/\\(left|right|displaystyle|,|;|!|quad)/g, "")
     .replace(/\\(times|cdot)/g, "*")
     .replace(/\\div/g, "/")
@@ -107,6 +134,11 @@ export function normalizeExpr(raw: string): string {
     .replace(/\\(ne|neq)\b/g, "≠")
     .replace(/\^\{([^{}]*)\}/g, "^($1)")
     .replace(/[{}]/g, (c) => (c === "{" ? "(" : ")"));
+  // 로그의 밑: log_2 8, log_{2}8, log2 8 → log_(2)8 (띄어쓰기를 지우기 전에 밑을 묶어 둔다)
+  s = s
+    .replace(/log\s*_\s*\(([^()]*)\)/gi, "log_($1)")
+    .replace(/log\s*_\s*([0-9a-zA-Z.]+)/gi, "log_($1)")
+    .replace(/log(\d+)\s+(?=\S)/gi, "log_($1)");
   s = s
     .replace(/[−–—]/g, "-")
     .replace(/[×·]/g, "*")
@@ -123,7 +155,16 @@ export function normalizeExpr(raw: string): string {
 
 // ───────── 식 계산 ─────────
 
-type Tok = { t: "num"; v: number } | { t: "var"; v: string } | { t: "op"; v: string } | { t: "pi" } | { t: "sqrt" };
+// 고등 함수: sin·cos·tan(·sec·csc·cot), log(밑 없으면 10), ln. e는 자연상수.
+const FUNCS = ["sin", "cos", "tan", "sec", "csc", "cot", "log", "ln"] as const;
+type Fn = (typeof FUNCS)[number];
+type Tok =
+  | { t: "num"; v: number }
+  | { t: "var"; v: string }
+  | { t: "op"; v: string; imp?: boolean } // imp: 생략된 곱하기(2x의 ×) — 함수 인수를 어디까지 볼지 정할 때 쓴다
+  | { t: "pi" }
+  | { t: "sqrt" }
+  | { t: "fn"; v: Fn };
 
 function tokenize(s: string): Tok[] | null {
   const out: Tok[] = [];
@@ -136,7 +177,20 @@ function tokenize(s: string): Tok[] | null {
       out.push({ t: "num", v: Number(m[1]) });
       i += m[1].length;
     } else if (/[a-zA-Z]/.test(c)) {
-      out.push({ t: "var", v: c.toLowerCase() });
+      const f = FUNCS.find((name) => s.slice(i, i + name.length).toLowerCase() === name);
+      if (f) {
+        out.push({ t: "fn", v: f });
+        i += f.length;
+      } else if (c === "e") {
+        out.push({ t: "num", v: Math.E });
+        i++;
+      } else {
+        out.push({ t: "var", v: c.toLowerCase() });
+        i++;
+      }
+    } else if (c === "°") {
+      // 30° → 30×(π/180): sin30° 같은 답을 계산하려고
+      out.push({ t: "op", v: "*", imp: true }, { t: "num", v: Math.PI / 180 });
       i++;
     } else if (c === "π") {
       out.push({ t: "pi" });
@@ -144,7 +198,7 @@ function tokenize(s: string): Tok[] | null {
     } else if (c === "√") {
       out.push({ t: "sqrt" });
       i++;
-    } else if ("+-*/^()".includes(c)) {
+    } else if ("+-*/^()_".includes(c)) {
       out.push({ t: "op", v: c });
       i++;
     } else {
@@ -156,14 +210,22 @@ function tokenize(s: string): Tok[] | null {
   for (const tk of out) {
     const prev = res[res.length - 1];
     const prevEnds = prev && (prev.t === "num" || prev.t === "var" || prev.t === "pi" || (prev.t === "op" && prev.v === ")"));
-    const curStarts = tk.t === "num" || tk.t === "var" || tk.t === "pi" || tk.t === "sqrt" || (tk.t === "op" && tk.v === "(");
-    if (prevEnds && curStarts && !(prev.t === "num" && tk.t === "num")) res.push({ t: "op", v: "*" });
+    const curStarts = tk.t === "num" || tk.t === "var" || tk.t === "pi" || tk.t === "sqrt" || tk.t === "fn" || (tk.t === "op" && tk.v === "(");
+    const afterDeg = prev && prev.t === "num" && prev.v === Math.PI / 180; // 30°의 π/180 뒤는 이미 곱하기가 있다
+    if (prevEnds && curStarts && !(prev.t === "num" && tk.t === "num" && !afterDeg && !(tk.v === Math.E || prev.v === Math.E)))
+      res.push({ t: "op", v: "*", imp: true });
     res.push(tk);
   }
   return res;
 }
 
-type Node = { k: "num"; v: number } | { k: "var"; v: string } | { k: "neg"; a: Node } | { k: "sqrt"; a: Node } | { k: "bin"; op: string; a: Node; b: Node };
+type Node =
+  | { k: "num"; v: number }
+  | { k: "var"; v: string }
+  | { k: "neg"; a: Node }
+  | { k: "sqrt"; a: Node }
+  | { k: "bin"; op: string; a: Node; b: Node }
+  | { k: "fn"; f: Fn; a: Node; base?: Node; pow?: Node };
 
 // 재귀 하강 파서: 식 := 항 (+|- 항)*, 항 := 거듭 (*|/ 거듭)*, 거듭 := 단항 (^ 단항)?
 function parse(tokens: Tok[]): Node | null {
@@ -234,6 +296,45 @@ function parse(tokens: Tok[]): Node | null {
       const a = atom();
       return a ? { k: "sqrt", a } : null;
     }
+    if (tk.t === "fn") {
+      p++;
+      // log_2 8, log_(x+1)…: 밑
+      let base: Node | undefined;
+      if (tk.v === "log" && isOp("_")) {
+        p++;
+        const b = atom();
+        if (!b) return null;
+        base = b;
+      }
+      // sin^2 x = (sin x)^2
+      let pow: Node | undefined;
+      if (isOp("^")) {
+        p++;
+        const e = unary();
+        if (!e) return null;
+        pow = e;
+      }
+      // log_(2)8, sin^2x: 밑·지수 뒤에 끼워 넣은 생략 곱하기는 건너뛴다
+      const skip = tokens[p];
+      if ((base || pow) && skip?.t === "op" && skip.v === "*" && skip.imp) p++;
+      // 인수: 괄호면 그 괄호만, 아니면 생략된 곱하기로 이어진 덩어리(sin2x = sin(2x), 2sinx cosx = 2·sin x·cos x)
+      let a: Node | null;
+      if (isOp("(")) a = atom();
+      else {
+        a = power();
+        while (a) {
+          const nx = tokens[p];
+          const after = tokens[p + 1];
+          if (!(nx?.t === "op" && nx.v === "*" && nx.imp) || !after || after.t === "fn") break;
+          p++;
+          const b = power();
+          if (!b) return null;
+          a = { k: "bin", op: "*", a, b };
+        }
+      }
+      if (!a) return null;
+      return { k: "fn", f: tk.v, a, base, pow };
+    }
     if (tk.t === "op" && tk.v === "(") {
       p++;
       const e = expr();
@@ -268,12 +369,33 @@ function evalNode(n: Node, env: Record<string, number>): number {
       if (n.op === "/") return b === 0 ? NaN : a / b;
       return Math.pow(a, b);
     }
+    case "fn": {
+      const x = evalNode(n.a, env);
+      let v: number;
+      if (n.f === "sin") v = Math.sin(x);
+      else if (n.f === "cos") v = Math.cos(x);
+      else if (n.f === "tan") v = Math.abs(Math.cos(x)) < 1e-12 ? NaN : Math.tan(x);
+      else if (n.f === "sec") v = 1 / Math.cos(x);
+      else if (n.f === "csc") v = 1 / Math.sin(x);
+      else if (n.f === "cot") v = Math.cos(x) / Math.sin(x);
+      else if (n.f === "ln") v = x > 0 ? Math.log(x) : NaN;
+      else {
+        const b = n.base ? evalNode(n.base, env) : 10;
+        v = x > 0 && b > 0 && b !== 1 ? Math.log(x) / Math.log(b) : NaN;
+      }
+      return n.pow ? Math.pow(v, evalNode(n.pow, env)) : v;
+    }
   }
 }
 
 function varsOf(n: Node, set = new Set<string>()): Set<string> {
   if (n.k === "var") set.add(n.v);
   else if (n.k === "neg" || n.k === "sqrt") varsOf(n.a, set);
+  else if (n.k === "fn") {
+    varsOf(n.a, set);
+    if (n.base) varsOf(n.base, set);
+    if (n.pow) varsOf(n.pow, set);
+  }
   else if (n.k === "bin") {
     varsOf(n.a, set);
     varsOf(n.b, set);
@@ -304,7 +426,7 @@ function close(a: number, b: number): boolean {
 export function sameExpr(a: ParsedExpr, b: ParsedExpr): boolean | null {
   const vars = [...new Set([...a.vars, ...b.vars])];
   if (vars.length === 0) return close(evalNode(a.node, {}), evalNode(b.node, {}));
-  if (a.vars.join() !== b.vars.join()) return false;
+  // 문자가 다르면 보통 다른 식이지만, sin²x+cos²x = 1처럼 문자가 사라지는 항등식은 값으로 확인한다
   // 같은 결과가 나오도록 정해 둔 값들(정수·분수·음수 섞어서)
   const samples = [0.37, 1.91, -2.43, 3.17, -0.61, 2.71, 5.13];
   let checked = 0;
@@ -395,7 +517,7 @@ function parseOne(s: string): Parsed | null {
     return r ? { kind: "range", r } : null;
   }
   // 단위가 붙은 답(5cm, 3개): 단위를 뗀 값이 숫자로 읽히면 그것을 쓴다(cm의 c·m을 문자로 읽지 않게)
-  const noUnit = s.replace(UNIT_SUFFIX, "");
+  const noUnit = /sin|cos|tan|sec|csc|cot/i.test(s) ? s : s.replace(UNIT_SUFFIX, "");
   if (noUnit !== s && noUnit !== "") {
     const e2 = parseExpr(stripAssign(noUnit));
     if (e2 && e2.vars.length === 0) return { kind: "expr", e: e2 };
