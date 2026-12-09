@@ -3,6 +3,7 @@
 // 여기서 정한다. 그래서 곡선은 식대로 정확하고, 모든 그림이 같은 모양(선·글자·화살표)이 된다.
 // 설계도는 AI가 만든 것이라 믿지 않는다: parseFigureSpec이 허용한 모양·범위만 남기고, 결과 SVG도 sanitizeSvg를 다시 거친다.
 import { compileExpr } from "./figure-expr";
+import { compileSolid } from "./figure-solid";
 
 export type Pt = [number, number];
 type PtRef = Pt | string; // 좌표 또는 points에 정의한 이름("A")
@@ -19,7 +20,8 @@ export type FigureItem =
   | { type: "angle"; vertex: PtRef; from: PtRef; to: PtRef; label?: string; right?: boolean }
   | { type: "mark"; from: PtRef; to: PtRef; count?: number }
   | { type: "shade"; points?: PtRef[]; upper?: string; lower?: string; from?: number; to?: number }
-  | { type: "text"; at: PtRef; text: string; pos?: LabelPos };
+  | { type: "text"; at: PtRef; text: string; pos?: LabelPos }
+  | { type: "curve"; points: Pt[]; dashed?: boolean }; // 앱이 만든 곡선(입체의 타원 테두리 등). AI가 직접 쓰지는 않는다
 
 export interface FigureSpec {
   kind: "graph" | "geometry" | "table";
@@ -49,6 +51,8 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 export function parseFigureSpec(raw: unknown): { spec: FigureSpec } | { error: string } {
   if (!raw || typeof raw !== "object") return { error: "설계도가 비었어요" };
   const o = raw as Record<string, unknown>;
+  if (o.kind === "solid") return compileSolid(o); // 입체: 3D 좌표 → 평면 설계도(figure-solid.ts)
+  if (o.kind === "unsupported") return { error: `그릴 수 없는 그림이에요${typeof o.reason === "string" && o.reason.trim() ? `: ${o.reason.trim().slice(0, 80)}` : ""}` };
   const kind = o.kind === "table" || o.kind === "geometry" ? o.kind : "graph";
   if (kind === "table") {
     const t = o.table as { rows?: unknown; header?: unknown } | undefined;
@@ -328,6 +332,12 @@ export function renderFigure(spec: FigureSpec): string {
         }
         break;
       }
+      case "curve": {
+        const ps = (it.points ?? []).map(XY).filter((p): p is [number, number] => !!p);
+        if (ps.length < 2) break;
+        mid.push(`<path d="${ps.map((p, i) => `${i ? "L" : "M"}${r2(p[0])} ${r2(p[1])}`).join("")}" fill="none" stroke="#000" stroke-width="${LINE}" stroke-linejoin="round"${dash(it.dashed)}/>`);
+        break;
+      }
       case "text": {
         const p = XY(it.at);
         if (p && it.text) front.push(label(p[0], p[1], String(it.text).slice(0, 30), it.pos ?? "c"));
@@ -440,4 +450,21 @@ items 종류(원본에 있는 것만):
 - {"type":"shade","upper":"-x^2+2x+2","lower":"0","from":0,"to":2} 또는 {"type":"shade","points":["A","B","C"]}  색칠한 영역
 - {"type":"text","at":[3,-0.2],"text":"6","pos":"s"}   길이·이름 같은 글자. 아래첨자 a_1, 위첨자 x^2
 규칙: 원본에 없는 점·선·글자를 더하지 않는다. 답·풀이를 그리지 않는다. 좌표는 원본 비율과 위치를 따른다.
+
+입체도형(기둥·뿔·정육면체·원기둥·원뿔·구)은 kind를 "solid"로 하고 꼭짓점의 3D 좌표만 적는다(x 오른쪽, y 안쪽(깊이), z 위).
+안 보이는 모서리(점선)와 보는 방향은 프로그램이 계산한다. 다면체 모서리를 segment로 따로 적지 않는다.
+{
+ "kind": "solid",
+ "points3": {"A":[0,0,4],"B":[4,0,4],"C":[2,3,4],"D":[0,0,0],"E":[4,0,0],"F":[2,3,0]},   // 이름 있는 꼭짓점(이름은 자동으로 붙는다)
+ "items": [
+  {"type":"polyhedron","vertices":["A","B","C","D","E","F"],"fill":true},   // 볼록한 다면체 하나(꼭짓점 이름 모두). 입체가 여럿이면 여러 개
+  {"type":"cylinder","base":[0,0,0],"r":2,"h":5} / {"type":"cone","base":"H","r":3,"h":6} / {"type":"sphere","center":"O","r":3},   // 밑면이 바닥(z 일정)에 놓인 것만
+  {"type":"segment","from":"A","to":[2,0,0],"dashed":true},   // 높이·대각선·반지름처럼 모서리가 아닌 선(안 보이면 dashed)
+  {"type":"text","at":[2,0,0],"text":"16","pos":"s"},          // 길이·각도 글자(3D 좌표)
+  {"type":"angle","vertex":"H","from":"O","to":"B","right":true} / {"type":"angle","vertex":"C","from":"A","to":"B","label":"30°"},
+  {"type":"mark","from":"A","to":"B","count":1}, {"type":"face","points":["A","C","F"]}   // 같은 길이 표시, 색칠할 단면
+ ]
+}
+- 실제 길이 비율대로 좌표를 잡는다(밑변 16, 높이 10이면 그 비율). 닮은 입체 둘은 x를 띄워 나란히 놓는다.
+- 오목한 입체, 잘라 낸 입체, 전개도, 회전체 단면처럼 위 방법으로 그릴 수 없는 그림이면 {"kind":"unsupported","reason":"이유"} 만 적는다.
 위 // 뒤는 설명이다. 답에는 주석 없는 JSON 하나만 적는다.`;

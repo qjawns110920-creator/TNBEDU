@@ -241,6 +241,7 @@ export default function VariantPanel({
                 {VARIANT_KIND_LABEL[c.kind]}
               </span>
               <span className={`px-1.5 py-0.5 rounded ${CHECK_STYLE[c.check]}`}>{VARIANT_CHECK_LABEL[c.check]}</span>
+              {c.figureIssue && <span className="px-1.5 py-0.5 rounded bg-red-600 text-white" data-testid="variant-figure-issue">그림 이상</span>}
               {edited && <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">고침</span>}
               {c.change && <span className="text-gray-400">{c.change}</span>}
             </div>
@@ -270,7 +271,7 @@ export default function VariantPanel({
             )}
             <p className="text-xs text-gray-600">
               정답: <MathText text={answerView(c.edit.answer)} />
-              {c.solvedAnswer && c.check === "mismatch" && <span className="text-red-600"> · 다시 풀어 본 답: {c.solvedAnswer}</span>}
+              {c.solvedAnswer && c.check === "mismatch" && c.solvedAnswer !== c.answer && <span className="text-red-600"> · 다시 풀어 본 답: {c.solvedAnswer}</span>}
             </p>
             <details className="text-xs">
               <summary className="cursor-pointer text-gray-500">풀이 보기 · 고치기</summary>

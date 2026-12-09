@@ -270,6 +270,40 @@ describe("그림 문제 변형", () => {
     expect(rawVariantFrom({ problemLatex: "A", answer: "2", figure: { kind: "graph" } })).toBeNull();
     expect(rawVariantFrom({ problemLatex: "", answer: "2" })).toBeNull();
   });
+  it("입체 설계도는 3D 그대로 두어, 화면에서 돌아와도 같은 그림을 다시 그린다", () => {
+    const SOLID = { kind: "solid", items: [{ type: "cylinder", base: [0, 0, 0], r: 2, h: 5 }] };
+    const out = parseVariants({ variants: [{ problemLatex: "원기둥 $r=2$\n[그림]", answer: "1", figure: SOLID }] }, FIG);
+    expect(out[0].figure).toEqual(SOLID);
+    const back = rawVariantFrom(JSON.parse(JSON.stringify(out[0])));
+    expect(back?.figureSvg).toBe(out[0].figureSvg);
+    expect(out[0].figureSvg).toContain("stroke-dasharray");
+  });
+  it("원본 그림을 함께 주면 그림 검사: 이상하면 '그림 이상'으로 불일치 처리", async () => {
+    const a = v({ problemLatex: "A\n[그림]", answer: "2", answerFormula: null });
+    const b = v({ problemLatex: "B\n[그림]", answer: "3", answerFormula: null });
+    let seenOriginal: unknown = null;
+    let prompt = "";
+    const drafts = await verifyFigureVariants([a, b], [IMG, IMG], {
+      generate: async () => ({}),
+      solve: async (p, _imgs, original) => {
+        seenOriginal = original;
+        prompt = p;
+        return { answers: [{ i: 1, answer: "2", figureOk: true }, { i: 2, answer: "3", figureOk: false, figureNote: "선이 엉켜 있어요" }] };
+      },
+    }, IMG);
+    expect(seenOriginal).toEqual(IMG);
+    expect(prompt).toContain("figureOk");
+    expect(drafts[0].check).toBe("verified");
+    expect(drafts[0].figureIssue).toBeFalsy();
+    expect(drafts[1].check).toBe("mismatch");
+    expect(drafts[1].figureIssue).toBe("선이 엉켜 있어요");
+    expect(drafts[1].reasons[0]).toContain("그림 이상");
+  });
+  it("못 그리는 그림(unsupported)은 이유와 함께 빠진다", () => {
+    const drops: string[] = [];
+    expect(parseVariants({ variants: [{ problemLatex: "x\n[그림]", answer: "1", figure: { kind: "unsupported", reason: "전개도" } }] }, FIG, drops)).toEqual([]);
+    expect(drops[0]).toContain("전개도");
+  });
   it("PNG data URL만 받는다", () => {
     expect(pngFromDataUrl("data:image/png;base64,QUJD")).toEqual({ base64: "QUJD", mediaType: "image/png" });
     expect(pngFromDataUrl("data:image/svg+xml;base64,QUJD")).toBeNull();

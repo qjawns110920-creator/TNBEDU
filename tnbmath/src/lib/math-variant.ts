@@ -57,6 +57,7 @@ export interface RawVariant {
   change: string; // 무엇을 바꿨는지 한 줄
   figure?: FigureSpec | null; // 그림 문제: 새 그림 설계도
   figureSvg?: string | null; // 그 설계도로 그린 그림(화면 표시·PNG 변환용)
+  figureIssue?: string | null; // 다시 풀어 볼 때 "새 그림이 원본과 다르거나 글과 안 맞음"으로 본 이유
 }
 
 export interface VariantDraft extends RawVariant {
@@ -114,9 +115,13 @@ ${hasFigure ? FIGURE_VARIANT_RULES : ""}${LATEX_RULES}
 \`\`\``;
 }
 
-export function buildSolvePrompt(problems: string[], withFigures = false): string {
+export function buildSolvePrompt(problems: string[], withFigures = false, withOriginal = false): string {
   return `아래 한국 고등학교 수학 문제들을 각각 풀어 최종 답을 구하세요. 계산을 꼼꼼히 다시 확인하세요.
-${withFigures ? `- 그림이 있는 문제는 앞에 "[문제 n 그림]"으로 붙인 이미지를 보고 푼다. 그림의 숫자와 글의 숫자가 서로 맞지 않으면 answer를 null로 하고 note에 이유를 적는다.\n` : ""}- 객관식(①~⑤)이면 답에 선지 기호(예: "③")를 적는다.
+${withFigures ? `- 그림이 있는 문제는 앞에 "[문제 n 그림]"으로 붙인 이미지를 보고 푼다. 그림의 숫자와 글의 숫자가 서로 맞지 않으면 answer를 null로 하고 note에 이유를 적는다.\n` : ""}${
+    withOriginal
+      ? `- 이 문제들은 "[원본 그림]" 문제의 숫자를 바꾼 변형이다. 문제마다 그림이 원본과 같은 종류·배치(숫자·길이만 바뀜)이고, 그림의 숫자·이름이 글과 맞고, 선이 엉키거나 빠진 데 없이 알아볼 수 있으면 figureOk를 true, 아니면 false로 하고 figureNote에 무엇이 이상한지 한 줄로 적는다.\n`
+      : ""
+  }- 객관식(①~⑤)이면 답에 선지 기호(예: "③")를 적는다.
 - 주관식이면 최종 답만 적는다(예: "12", "\\\\frac{3}{2}", "x=1 또는 x=3").
 - 문제 조건이 모순되거나 답이 하나로 정해지지 않으면 answer를 null로 하고 note에 이유를 적는다.
 - solution: 학생이 읽을 해설. 핵심 식과 계산을 줄마다 짧게(수식은 $...$, $ 밖에서는 LaTeX 명령 금지, 줄바꿈은 진짜 줄바꿈). 답이 null이면 생략.
@@ -125,7 +130,7 @@ ${withFigures ? `- 그림이 있는 문제는 앞에 "[문제 n 그림]"으로 �
 ${problems.map((p, i) => `[문제 ${i + 1}]\n${p}`).join("\n\n")}
 
 \`\`\`json
-{"answers":[{"i":1,"answer":"...","solution":"...","note":""}]}
+{"answers":[{"i":1,"answer":"...","solution":"...","note":""${withOriginal ? `,"figureOk":true,"figureNote":""` : ""}}]}
 \`\`\``;
 }
 
@@ -147,7 +152,10 @@ export function figureFromSpec(raw: unknown): { spec: FigureSpec; svg: string } 
   } catch {
     svg = null;
   }
-  return svg ? { spec: parsed.spec, svg } : { error: "설계도로 그림을 그리지 못했어요" };
+  if (!svg) return { error: "설계도로 그림을 그리지 못했어요" };
+  // 입체는 AI가 쓴 3D 설계도를 그대로 둔다(평면으로 바꾼 설계도에는 앱만 쓰는 곡선이 있어 다시 읽으면 빠진다)
+  const keep = (raw as { kind?: unknown })?.kind === "solid" ? (raw as FigureSpec) : parsed.spec;
+  return { spec: keep, svg };
 }
 
 // ───────── AI 답 정리 ─────────
@@ -222,6 +230,19 @@ export function parseSolved(raw: unknown, n: number): (string | null)[] {
     const i = typeof o.i === "number" ? o.i - 1 : idx;
     const ans = str(o.answer);
     if (i >= 0 && i < n && ans && ans.toLowerCase() !== "null") out[i] = ans;
+  });
+  return out;
+}
+
+// 같은 응답에서 문제별 그림 검사(figureOk=false면 이유, 아니면 null)
+export function parseFigureIssues(raw: unknown, n: number): (string | null)[] {
+  const list = raw && typeof raw === "object" && Array.isArray((raw as { answers?: unknown }).answers) ? (raw as { answers: unknown[] }).answers : [];
+  const out: (string | null)[] = Array.from({ length: n }, () => null);
+  list.forEach((a, idx) => {
+    if (!a || typeof a !== "object") return;
+    const o = a as Record<string, unknown>;
+    const i = typeof o.i === "number" ? o.i - 1 : idx;
+    if (i >= 0 && i < n && (o.figureOk === false || o.figureOk === "false")) out[i] = str(o.figureNote) || "새 그림이 원본과 다르거나 글과 맞지 않아요.";
   });
   return out;
 }
@@ -301,7 +322,7 @@ export interface VariantImage {
 }
 export interface VariantAi {
   generate(prompt: string, image?: VariantImage): Promise<unknown>; // JSON 결과
-  solve(prompt: string, images?: (VariantImage | null)[]): Promise<unknown>; // JSON 결과. images[i]는 문제 i의 그림
+  solve(prompt: string, images?: (VariantImage | null)[], original?: VariantImage | null): Promise<unknown>; // JSON 결과. images[i]는 문제 i의 그림, original은 원본 그림
 }
 
 export async function makeVariantDrafts(src: VariantSource, ai: VariantAi): Promise<VariantDraft[]> {
@@ -339,18 +360,24 @@ export async function makeFigureVariants(src: VariantSource, ai: VariantAi, imag
 }
 
 // 2) 확인: 브라우저가 새 그림을 PNG로 바꿔 보내면, 그림과 함께 따로 풀어 보고 판정한다.
-export async function verifyFigureVariants(variants: RawVariant[], pngs: (VariantImage | null)[], ai: VariantAi): Promise<VariantDraft[]> {
+export async function verifyFigureVariants(
+  variants: RawVariant[],
+  pngs: (VariantImage | null)[],
+  ai: VariantAi,
+  original: VariantImage | null = null
+): Promise<VariantDraft[]> {
   const toSolve = variants.map((v, i) => ({ v, i })).filter(({ v }) => checkFormula(v) !== "fail");
   let solved: (string | null)[] = [];
+  let issues: (string | null)[] = [];
   if (toSolve.length) {
     try {
-      solved = parseSolved(
-        await ai.solve(
-          buildSolvePrompt(toSolve.map(({ v }) => v.problemLatex), true),
-          toSolve.map(({ i }) => pngs[i] ?? null)
-        ),
-        toSolve.length
+      const raw = await ai.solve(
+        buildSolvePrompt(toSolve.map(({ v }) => v.problemLatex), true, !!original),
+        toSolve.map(({ i }) => pngs[i] ?? null),
+        original
       );
+      solved = parseSolved(raw, toSolve.length);
+      issues = original ? parseFigureIssues(raw, toSolve.length) : [];
     } catch {
       solved = toSolve.map(() => null);
     }
@@ -359,7 +386,13 @@ export async function verifyFigureVariants(variants: RawVariant[], pngs: (Varian
     const k = toSolve.findIndex((x) => x.i === i);
     const d = judgeVariant(v, k >= 0 ? (solved[k] ?? null) : null);
     if (k >= 0 && !pngs[i]) d.reasons.push("새 그림을 보여 주지 못하고 글만으로 풀어 봤어요.");
-    d.reasons.push("새 그림을 원본과 나란히 보고 글의 숫자와 맞는지 확인해 주세요.");
+    const issue = k >= 0 ? (issues[k] ?? null) : null;
+    if (issue) {
+      // 그림이 이상하면 자동 통과시키지 않는다(선생님이 확인해야 저장)
+      d.check = "mismatch";
+      d.figureIssue = issue;
+      d.reasons.unshift(`그림 이상: ${issue}`);
+    } else d.reasons.push("새 그림을 원본과 나란히 보고 글의 숫자와 맞는지 확인해 주세요.");
     return d;
   });
 }

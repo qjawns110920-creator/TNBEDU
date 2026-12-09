@@ -40,11 +40,12 @@ async function askJson<T = any>(
   kind: AiKind,
   params: Anthropic.MessageCreateParamsNonStreaming,
   noJsonMessage: string,
-  attempts = 3
+  attempts = 3,
+  stream = false // 생각(thinking)을 켜 답이 길어질 때: 스트리밍으로 받아야 SDK 시간 제한에 걸리지 않는다
 ): Promise<T> {
   let lastError = noJsonMessage;
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const message = await client.messages.create(params);
+    const message = stream ? await client.messages.stream(params).finalMessage() : await client.messages.create(params);
     await logUsage(kind, message);
     const block = message.content.find((b) => b.type === "text");
     const text = block?.type === "text" ? block.text : "";
@@ -331,37 +332,38 @@ ${input.note ? `- 선생님 요청(가장 우선): ${input.note.slice(0, 500)}\n
 }
 
 // AI 변형 문제: 만들기와 따로 풀어 보기(검수). 글 만들기·판정은 src/lib/math-variant.ts
-// 그림 문제는 원본 그림(generate)·새 그림(solve)을 이미지로 함께 보낸다. 설계도까지 적느라 답이 길어 토큰을 넉넉히.
+// 그림 문제는 원본 그림(generate)·새 그림(solve)을 이미지로 함께 보낸다.
+// 그림과 숫자를 함께 맞추는 일이라 새 모델(PHOTO_MODEL) + 생각(thinking)으로 한다(원장님 결정 2026-12-09).
+// 새 모델을 못 쓰면(400·404) 예전 모델로 한 번 더.
+async function askFigureJson(kind: AiKind, content: Anthropic.ContentBlockParam[], noJson: string): Promise<unknown> {
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content }];
+  try {
+    return await askJson(kind, { model: PHOTO_MODEL, max_tokens: 32000, thinking: { type: "adaptive" }, output_config: { effort: "medium" }, messages }, noJson, 2, true);
+  } catch (e) {
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    if (status !== 400 && status !== 404) throw e;
+    console.error("그림 변형 새 모델 실패, 예전 모델로 다시:", e);
+    return askJson(kind, { model: AI_MODEL, max_tokens: 16000, messages }, noJson, 2);
+  }
+}
+
+const imageBlock = (img: VariantImage): Anthropic.ContentBlockParam => ({ type: "image", source: { type: "base64", media_type: img.mediaType, data: img.base64 } });
+
 export const variantAi = {
   generate: (prompt: string, image?: VariantImage) =>
-    askJson(
-      "variant",
-      {
-        model: AI_MODEL,
-        max_tokens: image ? 16000 : 8000,
-        messages: [
-          {
-            role: "user",
-            content: image
-              ? [{ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.base64 } }, { type: "text", text: prompt }]
-              : prompt,
-          },
-        ],
-      },
-      "변형 문제 결과를 읽지 못했어요."
-    ),
-  solve: (prompt: string, images?: (VariantImage | null)[]) => {
+    image
+      ? askFigureJson("variant", [imageBlock(image), { type: "text", text: prompt }], "변형 문제 결과를 읽지 못했어요.")
+      : askJson("variant", { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] }, "변형 문제 결과를 읽지 못했어요."),
+  // images[i]: 문제 i의 새 그림. original: 원본 그림(있으면 새 그림이 같은 모양인지도 본다)
+  solve: (prompt: string, images?: (VariantImage | null)[], original?: VariantImage | null) => {
     const blocks: Anthropic.ContentBlockParam[] = [];
+    if (original) blocks.push({ type: "text", text: "[원본 그림]" }, imageBlock(original));
     (images ?? []).forEach((img, i) => {
-      if (!img) return;
-      blocks.push({ type: "text", text: `[문제 ${i + 1} 그림]` });
-      blocks.push({ type: "image", source: { type: "base64", media_type: img.mediaType, data: img.base64 } });
+      if (img) blocks.push({ type: "text", text: `[문제 ${i + 1} 그림]` }, imageBlock(img));
     });
-    return askJson(
-      "verify",
-      { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: blocks.length ? [...blocks, { type: "text", text: prompt }] : prompt }] },
-      "다시 풀어 보기 결과를 읽지 못했어요."
-    );
+    return blocks.length
+      ? askFigureJson("verify", [...blocks, { type: "text", text: prompt }], "다시 풀어 보기 결과를 읽지 못했어요.")
+      : askJson("verify", { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] }, "다시 풀어 보기 결과를 읽지 못했어요.");
   },
 };
 
