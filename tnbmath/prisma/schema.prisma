@@ -540,3 +540,13 @@ model Book {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
+
+// 학생 답 사진 읽기 기록(학습지 하나당 횟수 제한용). 사진 자체는 저장하지 않는다.
+model PhotoRead {
+  id           String   @id @default(cuid())
+  studentId    String
+  assignmentId String
+  createdAt    DateTime @default(now())
+
+  @@index([studentId, assignmentId])
+}

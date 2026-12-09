@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { clearDraft, formatRemaining, loadDraft, saveDraft, startedAt } from "../lib/draft";
 import MathText from "../components/MathText";
 import MathAnswerInput from "../components/MathAnswerInput";
+import PhotoAnswerButton from "../components/PhotoAnswerButton";
 import { answerDisplay } from "../lib/math-preview";
 import {
   getAssessment,
@@ -9,6 +10,7 @@ import {
   getSubmissionResult,
   type WorksheetSolveItem,
   type GradeResult,
+  type PhotoFillResponse,
 } from "../lib/api";
 
 interface Props {
@@ -25,6 +27,9 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
   const [fileUrl, setFileUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Record<string, string>>({});
+  // 사진으로 채운 뒤 학생이 꼭 볼 번호(check = 애매함, missing = 못 읽음). 그 답을 고치면 표시가 사라진다
+  const [photoMarks, setPhotoMarks] = useState<Record<string, "check" | "missing">>({});
+  const [photoNote, setPhotoNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<GradeResult | null>(null);
   const [err, setErr] = useState("");
@@ -87,6 +92,58 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
 
   const total = wsItems.length;
   const answeredCount = Object.values(selected).filter((v) => v.trim() !== "").length;
+
+  // 답 하나 고르기·고치기(사진 표시도 지운다)
+  function pick(itemId: string, v: string) {
+    setSelected((p) => ({ ...p, [itemId]: v }));
+    setPhotoMarks((m) => {
+      if (!m[itemId]) return m;
+      const next = { ...m };
+      delete next[itemId];
+      return next;
+    });
+  }
+
+  // 사진 읽기 결과 → 빈 답 칸만 채우고, 애매한·못 읽은 번호는 노란색으로
+  function applyPhoto(r: PhotoFillResponse) {
+    const byNumber = new Map(wsItems.map((it) => [it.number, it.itemId]));
+    const marks: Record<string, "check" | "missing"> = {};
+    const add: Record<string, string> = {};
+    let filled = 0;
+    let kept = 0;
+    for (const f of r.fills) {
+      const id = f.itemId ?? byNumber.get(f.number);
+      if (!id) continue;
+      if ((selected[id] ?? "").trim()) {
+        kept++;
+        continue;
+      }
+      if (f.value) {
+        add[id] = f.value;
+        filled++;
+      }
+      if (f.status === "check" || !f.value) marks[id] = f.value ? "check" : "missing";
+    }
+    for (const n of r.missing) {
+      const id = byNumber.get(n);
+      if (id && !(selected[id] ?? "").trim()) marks[id] = "missing";
+    }
+    setSelected((p) => ({ ...p, ...add }));
+    setPhotoMarks(marks);
+    const parts = [`답 ${filled}개를 채웠어요.`];
+    if (kept) parts.push(`이미 적은 답 ${kept}개는 그대로 뒀어요.`);
+    if (Object.keys(marks).length) parts.push(`노란 번호 ${Object.keys(marks).length}개는 꼭 확인해 주세요.`);
+    if (r.extra.length) parts.push(`${r.extra.join(", ")}번은 이 숙제에 없어서 뺐어요.`);
+    setPhotoNote(parts.join(" "));
+  }
+
+  const markRing = (id: string) => (photoMarks[id] ? " ring-2 ring-amber-400 bg-amber-50" : "");
+  const markText = (id: string) =>
+    photoMarks[id] ? (
+      <span className="text-[11px] font-medium text-amber-700" data-testid="photo-mark">
+        {photoMarks[id] === "missing" ? "⚠ 사진에서 못 읽었어요" : "⚠ 맞게 읽었는지 확인해 주세요"}
+      </span>
+    ) : null;
 
   async function submit() {
     setSubmitting(true);
@@ -218,6 +275,13 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
 
         {err && <p className="text-sm text-red-500">{err}</p>}
 
+        {!loading && !result && wsItems.length > 0 && <PhotoAnswerButton assignmentId={assignmentId} onResult={applyPhoto} />}
+        {!result && photoNote && (
+          <p className="text-xs text-gray-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2" data-testid="photo-note">
+            {photoNote}
+          </p>
+        )}
+
         {loading ? (
           <div className="bg-white rounded-2xl p-6 text-center text-gray-400 text-sm shadow-sm">
             불러오는 중...
@@ -225,7 +289,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
         ) : result ? null : wsItems.some((it) => it.problemLatex) ? (
           // 문제은행으로 만든 학습지: 문제마다 카드(본문·그림·답)
           wsItems.map((it) => (
-            <div key={it.itemId} className="bg-white rounded-2xl p-4 shadow-sm space-y-3">
+            <div key={it.itemId} className={`bg-white rounded-2xl p-4 shadow-sm space-y-3${markRing(it.itemId)}`}>
               <div className="flex items-start gap-2">
                 <span className="w-6 h-6 rounded-full bg-[#245B3E] text-white text-xs font-bold flex items-center justify-center shrink-0">
                   {it.number}
@@ -239,6 +303,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                 </div>
               </div>
               {it.figure && <img src={it.figure} alt={`${it.number}번 그림`} className="max-w-full mx-auto rounded-lg" />}
+              {markText(it.itemId)}
               {it.choicesCount ? (
                 <div className="flex gap-2 flex-wrap justify-center">
                   {CIRCLE.slice(0, it.choicesCount).map((label) => {
@@ -246,7 +311,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                     return (
                       <button
                         key={label}
-                        onClick={() => setSelected((p) => ({ ...p, [it.itemId]: label }))}
+                        onClick={() => pick(it.itemId, label)}
                         className={`w-10 h-10 rounded-full text-base font-bold ${
                           on ? "bg-[#245B3E] text-white" : "bg-gray-100 text-gray-500"
                         }`}
@@ -260,7 +325,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
               ) : (
                 <MathAnswerInput
                   value={selected[it.itemId] ?? ""}
-                  onChange={(v) => setSelected((p) => ({ ...p, [it.itemId]: v }))}
+                  onChange={(v) => pick(it.itemId, v)}
                   label={`${it.number}번 답`}
                 />
               )}
@@ -286,7 +351,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
             <div className="bg-white rounded-2xl p-4 shadow-sm space-y-3">
               <p className="text-sm font-medium text-gray-800">답안 마킹</p>
               {wsItems.map((it) => (
-                <div key={it.itemId} className="flex items-center gap-3">
+                <div key={it.itemId} className={`flex items-center gap-3 flex-wrap rounded-xl p-1${markRing(it.itemId)}`}>
                   <span className="w-6 h-6 rounded-full bg-[#245B3E] text-white text-xs font-bold flex items-center justify-center shrink-0">
                     {it.number}
                   </span>
@@ -297,9 +362,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                         return (
                           <button
                             key={label}
-                            onClick={() =>
-                              setSelected((p) => ({ ...p, [it.itemId]: label }))
-                            }
+                            onClick={() => pick(it.itemId, label)}
                             className={`w-8 h-8 rounded-full text-sm font-bold ${
                               on
                                 ? "bg-[#245B3E] text-white"
@@ -315,11 +378,12 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                     <div className="flex-1 min-w-0">
                       <MathAnswerInput
                         value={selected[it.itemId] ?? ""}
-                        onChange={(v) => setSelected((p) => ({ ...p, [it.itemId]: v }))}
+                        onChange={(v) => pick(it.itemId, v)}
                         label={`${it.number}번 답`}
                       />
                     </div>
                   )}
+                  {markText(it.itemId) && <div className="w-full pl-9">{markText(it.itemId)}</div>}
                 </div>
               ))}
             </div>

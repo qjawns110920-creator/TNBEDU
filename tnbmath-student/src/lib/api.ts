@@ -325,3 +325,22 @@ export async function updateWatchProgress(
 }
 
 // ── 단어 학습 ──
+// 사진으로 답 채우기: 학생이 "번호. 답"만 적은 종이를 찍으면 서버(AI)가 읽어 답 칸 값을 돌려준다(제출은 따로)
+export interface PhotoFillRow {
+  itemId?: string;
+  number: number;
+  value: string;
+  status: "ok" | "check";
+}
+export interface PhotoFillResponse {
+  fills: PhotoFillRow[];
+  missing: number[];
+  extra: number[];
+  left: number;
+}
+export function getPhotoReadsLeft(assignmentId: string): Promise<{ left: number; enabled: boolean }> {
+  return authGet(`/api/student/assessments/${assignmentId}/photo-answers`);
+}
+export function readAnswerPhoto(assignmentId: string, image: string): Promise<PhotoFillResponse> {
+  return authPost(`/api/student/assessments/${assignmentId}/photo-answers`, { image });
+}
