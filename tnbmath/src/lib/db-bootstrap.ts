@@ -51,10 +51,14 @@ export function planMissingTables(existingTables: string[], statements: string[]
 
 async function addMissingColumns() {
   const existing: Record<string, string[]> = {};
-  for (const table of new Set(ADDED_COLUMNS.map((c) => c.table))) {
-    const cols = await prisma.$queryRawUnsafe<{ name: string }[]>(`PRAGMA table_info("${table}")`);
-    if (cols.length) existing[table] = cols.map((c) => c.name);
-  }
+  // 표마다 칸 목록을 동시에 묻는다(서버가 새로 켜질 때 기다리는 시간을 줄임)
+  const tables = [...new Set(ADDED_COLUMNS.map((c) => c.table))];
+  const infos = await Promise.all(
+    tables.map((table) => prisma.$queryRawUnsafe<{ name: string }[]>(`PRAGMA table_info("${table}")`))
+  );
+  tables.forEach((table, i) => {
+    if (infos[i].length) existing[table] = infos[i].map((c) => c.name);
+  });
   for (const s of planAddColumns(existing)) {
     console.log(`DB에 새 칸을 덧붙입니다: ${s}`);
     await prisma.$executeRawUnsafe(s);

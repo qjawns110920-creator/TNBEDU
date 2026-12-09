@@ -39,30 +39,36 @@ export async function GET(
     }
   }
 
-  const achievement = await studentAchievement(id);
-
-  const submissions = await prisma.submission.findMany({
-    where: { studentId: id },
-    include: { assignment: { select: { title: true } } },
-    orderBy: { submittedAt: "desc" },
-    take: 20,
-  });
-
-  const comments = await prisma.teacherComment.findMany({
-    where: { studentId: id },
-    orderBy: { updatedAt: "desc" },
-  });
-
-  // 이 학생이 받은 과제(반 과제 중 대상인 것) — 학생 상세에서 '이 학생에서 빼기'
-  const classAsgs = await prisma.assignment.findMany({
-    where: { classId: { in: profile.enrollments.map((e) => e.classId) } },
-    include: {
-      class: { select: { name: true } },
-      submissions: { where: { studentId: id }, orderBy: { submittedAt: "desc" }, take: 1, select: { score: true, totalPoints: true, submittedAt: true } },
-    },
-    orderBy: { assignedAt: "desc" },
-    take: 100,
-  });
+  // 서로 상관없는 질문(성취도·최근 제출·코멘트·과제·영상)을 동시에 묻는다(차례로 물으면 왕복 시간만큼 더 기다림)
+  const [achievement, submissions, comments, classAsgs, watch] = await Promise.all([
+    studentAchievement(id),
+    prisma.submission.findMany({
+      where: { studentId: id },
+      include: { assignment: { select: { title: true } } },
+      orderBy: { submittedAt: "desc" },
+      take: 20,
+    }),
+    prisma.teacherComment.findMany({
+      where: { studentId: id },
+      orderBy: { updatedAt: "desc" },
+    }),
+    // 이 학생이 받은 과제(반 과제 중 대상인 것) — 학생 상세에서 '이 학생에서 빼기'
+    prisma.assignment.findMany({
+      where: { classId: { in: profile.enrollments.map((e) => e.classId) } },
+      include: {
+        class: { select: { name: true } },
+        submissions: { where: { studentId: id }, orderBy: { submittedAt: "desc" }, take: 1, select: { score: true, totalPoints: true, submittedAt: true } },
+      },
+      orderBy: { assignedAt: "desc" },
+      take: 100,
+    }),
+    // 영상 시청 진도
+    prisma.watchProgress.findMany({
+      where: { studentId: id },
+      include: { video: { select: { title: true, subject: true } } },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
   const assignments = classAsgs
     .filter((a) => isTarget(a.studentIds, id))
     .map((a) => {
@@ -81,13 +87,6 @@ export async function GET(
         score: sub?.submittedAt ? `${sub.score}/${sub.totalPoints}` : null,
       };
     });
-
-  // 영상 시청 진도
-  const watch = await prisma.watchProgress.findMany({
-    where: { studentId: id },
-    include: { video: { select: { title: true, subject: true } } },
-    orderBy: { updatedAt: "desc" },
-  });
 
   return NextResponse.json({
     student: {

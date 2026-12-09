@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import ReportDownload from "@/components/reports/ReportDownload";
+import { loadMe } from "@/components/layout/me-cache";
 
 interface Center {
   id: string;
@@ -96,9 +97,9 @@ export default function ClassesPage() {
 
     // 권한 + 담당자(교사) 목록 (관리자만 users 접근 가능)
     try {
-      const me = await (await fetch("/api/auth/me")).json();
-      setRole(me.user?.role ?? "");
-      if (me.user?.role === "admin") {
+      const me = await loadMe(); // 메뉴가 이미 받아 둔 계정 정보를 같이 쓴다(서버에 다시 묻지 않음)
+      setRole(me?.role ?? "");
+      if (me?.role === "admin") {
         const u = await (await fetch("/api/users")).json();
         setTeachers((u.users || []).filter((x: StaffUser) => x.role === "teacher"));
       }

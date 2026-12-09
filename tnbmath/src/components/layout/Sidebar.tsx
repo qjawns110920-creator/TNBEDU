@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { activeNav, hideChrome, visibleSections, type NavSection } from "./nav";
+import { loadMe } from "./me-cache";
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -27,9 +28,7 @@ export default function Sidebar() {
 
   useEffect(() => {
     if (hideChrome(pathname)) return;
-    fetch("/api/auth/me")
-      .then((r) => (r.ok ? r.json() : { user: null }))
-      .then((d) => setRole(d.user?.role ?? null));
+    loadMe().then((me) => setRole(me?.role ?? null));
   }, [pathname]);
 
   if (hideChrome(pathname)) return null;
