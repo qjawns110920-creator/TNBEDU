@@ -18,6 +18,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "수업 준비",
     items: [
       { href: "/worksheets", label: "학습지" },
+      { href: "/books", label: "책 만들기" },
       { href: "/math-bank", label: "문제은행" },
       { href: "/videos", label: "영상 강의" },
       { href: "/math-types", label: "유형코드표" },
