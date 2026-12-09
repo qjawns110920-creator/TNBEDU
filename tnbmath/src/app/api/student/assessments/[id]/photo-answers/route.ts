@@ -8,7 +8,7 @@ import { cleanPhotoAnswers, photoPrompt, PHOTO_MAX_BYTES, PHOTO_MAX_PIECES, PHOT
 // GET: 남은 횟수 / POST { images: ["data:image/jpeg;base64,...", ...] } (예전 앱은 { image }) → { fills, missing, extra, left }
 // 답은 채우기만 한다(제출은 학생이 확인한 뒤 따로). 사진은 저장하지 않는다.
 
-export const maxDuration = 60;
+export const maxDuration = 120; // 새 모델이 생각하며 읽느라 20~40초 걸릴 수 있다
 
 type Ctx = { params: Promise<{ id: string }> };
 

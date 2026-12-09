@@ -25,6 +25,21 @@ describe("choiceValue", () => {
   });
 });
 
+describe("고등 답(LaTeX로 읽은 것)", () => {
+  it("손으로 치는 모양으로", () => {
+    expect(freeValue("\\log_{2}8")).toBe("log₂8");
+    expect(freeValue("\\sin\\frac{\\pi}{6}")).toBe("sin(π/6)");
+    expect(freeValue("e^{2x}")).toBe("e^(2x)");
+  });
+  it("JSON에서 역슬래시가 한 번만 와서 제어 문자가 된 명령 되살리기", () => {
+    const parsed = JSON.parse('{"a":"\\frac{1}{2}","b":"3\\times 4","c":"x\\neq 1","d":"\\tan x"}');
+    expect(freeValue(parsed.a)).toBe("1/2");
+    expect(freeValue(parsed.b).replace(/\s/g, "")).toBe("3×4");
+    expect(freeValue(parsed.c).replace(/\s/g, "")).toBe("x≠1");
+    expect(freeValue(parsed.d)).toBe("tan x");
+  });
+});
+
 describe("freeValue", () => {
   it("LaTeX는 손으로 치는 모양으로", () => {
     expect(freeValue("2\\sqrt{3}")).toBe("2√3");

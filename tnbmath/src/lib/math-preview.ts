@@ -17,6 +17,13 @@ export function toLatexPreview(raw: string): string {
     .replace(/>=/g, "≥")
     .replace(/루트/g, "√")
     .replace(/파이/g, "π");
+  // 고등 함수: sin x → \sin x, log₂8 → \log_{2}8, log_(a)b → \log_{a}b
+  const SUB = "₀₁₂₃₄₅₆₇₈₉";
+  s = s
+    .replace(/(sin|cos|tan|sec|csc|cot|ln|log|lim)/g, "\\$1 ")
+    .replace(/\\log ([₀-₉]+)/g, (_m, d: string) => `\\log_{${[...d].map((c) => SUB.indexOf(c)).join("")}} `)
+    .replace(/\\log _\(([^()]*)\)/g, "\\log_{$1} ")
+    .replace(/\\log _([0-9a-zA-Z])/g, "\\log_{$1} ");
   // √(…) / √3 / √x → \sqrt{…}
   s = s.replace(/√\(([^()]*)\)/g, "\\sqrt{$1}").replace(/√(\d+(?:\.\d+)?|[a-zA-Zπ])/g, "\\sqrt{$1}");
   // a/b → \frac{a}{b} (한 덩어리끼리)
@@ -29,6 +36,10 @@ export function toLatexPreview(raw: string): string {
     .replace(/≤/g, "\\le ")
     .replace(/≥/g, "\\ge ")
     .replace(/≠/g, "\\ne ")
+    .replace(/∞/g, "\\infty ")
+    .replace(/→/g, "\\to ")
+    .replace(/∫/g, "\\int ")
+    .replace(/Σ/g, "\\sum ")
     .replace(/\*/g, "\\times ")
     .replace(/또는/g, "\\text{ 또는 }");
   return s;

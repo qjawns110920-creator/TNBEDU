@@ -1,41 +1,63 @@
 // 학습지 답안지(학생이 답만 표시하는 종이) 배치 규칙(순수 함수). 그리기는 components/print/AnswerSheet.tsx.
 // - 객관식: 1~5 동그라미(칠하거나 동그라미), 주관식: 빈 칸
 // - 종이 한 장에 1부(원장님 결정: 칸을 크게 해 사진 읽기를 정확하게). 아주 많으면 다음 쪽으로 이어짐
-// - 문항이 적으면 1단(칸이 넓음), 많으면 2단
+// - 주관식 줄은 더 높게(분수를 위아래로, log₂·지수 같은 작은 글자도 또렷하게 쓰도록)
+// - 한 단에 다 들어가면 1단(주관식 칸이 넓음), 넘치면 2단(두 단 높이를 비슷하게)
 
 export const SHEET_PAGE_H_MM = 273; // 쓰는 면 높이(학습지 인쇄와 같음)
 export const SHEET_HEAD_MM = 28; // 머리(제목·이름·날짜·맞은 개수)
-export const SHEET_ROW_MM = 14; // 한 줄 높이(손글씨·사진 읽기용으로 넉넉히)
+export const SHEET_ROW_MM = 14; // 객관식 한 줄
+export const SHEET_FREE_ROW_MM = 22; // 주관식 한 줄
 export const SHEET_FOOT_MM = 6;
 
-const rowsPerPage = Math.floor((SHEET_PAGE_H_MM - SHEET_HEAD_MM - SHEET_FOOT_MM) / SHEET_ROW_MM); // 한 단 줄 수
+export const SHEET_COLUMN_MM = SHEET_PAGE_H_MM - SHEET_HEAD_MM - SHEET_FOOT_MM; // 한 단에 쓸 수 있는 높이
 
-export const SINGLE_COLUMN_MAX = rowsPerPage; // 한 단에 다 들어가면 1단(주관식 칸이 넓게), 넘으면 2단
+export const rowHeight = (free: boolean) => (free ? SHEET_FREE_ROW_MM : SHEET_ROW_MM);
 
 export interface SheetPlan {
-  rowsPerColumn: number;
   pages: number[][][]; // 쪽 → 단 → 문항 순번(0부터)
 }
 
-export function planAnswerSheet(count: number): SheetPlan {
-  const n = Math.max(0, Math.floor(count));
-  const cols = n <= SINGLE_COLUMN_MAX ? 1 : 2;
-  // 2단이면 두 단 길이를 비슷하게(한 쪽에 다 들어가면 반씩)
-  const rowsPerColumn = cols === 1 ? Math.max(1, n) : Math.min(rowsPerPage, Math.ceil(n / 2));
-  const perPage = rowsPerColumn * cols;
-  const pages: number[][][] = [];
-  for (let start = 0; start < n || pages.length === 0; start += perPage) {
-    const columns: number[][] = [];
-    for (let c = 0; c < cols; c++) {
-      const from = start + c * rowsPerColumn;
-      const col: number[] = [];
-      for (let i = from; i < Math.min(n, from + rowsPerColumn); i++) col.push(i);
-      columns.push(col);
-    }
-    pages.push(columns);
-    if (n === 0) break;
-  }
-  return { rowsPerColumn, pages };
-}
+// free[i] = i번째 문항이 주관식인지
+export function planAnswerSheet(free: boolean[]): SheetPlan {
+  const h = free.map(rowHeight);
+  const total = h.reduce((a, b) => a + b, 0);
+  const all = h.map((_, i) => i);
+  if (total <= SHEET_COLUMN_MM) return { pages: [[all]] };
 
-export const SHEET_LIMITS = { rowsPerPage, perPage: rowsPerPage * 2 };
+  // 한 쪽 2단에 다 들어가면: 두 단 중 높은 쪽이 가장 낮아지는 곳에서 나눈다
+  if (total <= SHEET_COLUMN_MM * 2) {
+    let best = -1;
+    let bestMax = Infinity;
+    let left = 0;
+    for (let k = 1; k < h.length; k++) {
+      left += h[k - 1];
+      const right = total - left;
+      if (left > SHEET_COLUMN_MM || right > SHEET_COLUMN_MM) continue;
+      const m = Math.max(left, right);
+      if (m < bestMax) {
+        bestMax = m;
+        best = k;
+      }
+    }
+    if (best > 0) return { pages: [[all.slice(0, best), all.slice(best)]] };
+  }
+
+  // 여러 쪽: 단마다 꽉 채우고, 한 쪽에 2단
+  const columns: number[][] = [];
+  let col: number[] = [];
+  let used = 0;
+  for (const i of all) {
+    if (used + h[i] > SHEET_COLUMN_MM && col.length) {
+      columns.push(col);
+      col = [];
+      used = 0;
+    }
+    col.push(i);
+    used += h[i];
+  }
+  if (col.length) columns.push(col);
+  const pages: number[][][] = [];
+  for (let c = 0; c < columns.length; c += 2) pages.push(columns.slice(c, c + 2));
+  return { pages };
+}

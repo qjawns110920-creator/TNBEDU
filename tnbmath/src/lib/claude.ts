@@ -367,23 +367,30 @@ export async function solveForAnswers(prompt: string): Promise<unknown> {
 
 // 학생이 찍은 "번호. 답" 종이 사진 읽기(학생 앱 사진으로 답 채우기). 글은 photo-answers.ts photoPrompt, 정리는 cleanPhotoAnswers
 export type PhotoPiece = { base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };
+// 사진 읽기는 손글씨·수식 인식이 더 나은 새 모델을 쓴다(원장님 결정 2026-12-09). 생각(thinking)은 켜 두고 깊이는 'medium'.
+// 새 모델을 못 쓰는 경우(계정에 아직 없음 등 400·404)만 예전 모델로 한 번 더 읽는다.
+export const PHOTO_MODEL = "claude-sonnet-5-5";
+
 export async function readAnswerPhoto(input: { pieces: PhotoPiece[]; prompt: string }): Promise<unknown> {
-  const parsed = await askJson(
-    "photoAnswer",
-    {
-      model: AI_MODEL,
-      max_tokens: 3000,
-      messages: [
-        {
-          role: "user",
-          content: [
-            ...input.pieces.map((p) => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.mediaType, data: p.base64 } })),
-            { type: "text", text: input.prompt },
-          ],
-        },
-      ],
-    },
-    "사진에서 답을 읽지 못했어요."
-  );
-  return parsed?.answers;
+  const content: Anthropic.ContentBlockParam[] = [
+    ...input.pieces.map((p) => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.mediaType, data: p.base64 } })),
+    { type: "text", text: input.prompt },
+  ];
+  const messages: Anthropic.MessageParam[] = [{ role: "user", content }];
+  const noJson = "사진에서 답을 읽지 못했어요.";
+  try {
+    const parsed = await askJson(
+      "photoAnswer",
+      { model: PHOTO_MODEL, max_tokens: 16000, thinking: { type: "adaptive" }, output_config: { effort: "medium" }, messages },
+      noJson,
+      2
+    );
+    return parsed?.answers;
+  } catch (e) {
+    const status = e instanceof Anthropic.APIError ? e.status : undefined;
+    if (status !== 400 && status !== 404) throw e;
+    console.error("사진 읽기 새 모델 실패, 예전 모델로 다시:", e);
+    const parsed = await askJson("photoAnswer", { model: AI_MODEL, max_tokens: 3000, messages }, noJson);
+    return parsed?.answers;
+  }
 }

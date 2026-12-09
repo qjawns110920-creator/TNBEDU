@@ -25,6 +25,7 @@ interface Price {
 
 const PRICES: Record<string, Price> = {
   "claude-sonnet-4-6": { input: 3, output: 15, cacheWrite: 3.75, cacheRead: 0.3 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheWrite: 2.5, cacheRead: 0.1 },
 };
 // 모르는 모델이면 Sonnet 단가로 어림한다(과소 계산 방지)
 const FALLBACK = PRICES["claude-sonnet-4-6"];
@@ -42,7 +43,8 @@ export interface UsageRow {
 }
 
 export function costUsd(r: UsageRow): number {
-  const p = PRICES[r.model] ?? FALLBACK;
+  // 응답의 모델 이름에 날짜가 붙어 와도(claude-sonnet-5-5-2026…) 단가를 찾게 앞부분으로 맞춘다
+  const p = PRICES[r.model] ?? Object.entries(PRICES).find(([k]) => r.model.startsWith(k))?.[1] ?? FALLBACK;
   return (
     (r.inputTokens * p.input +
       r.outputTokens * p.output +
