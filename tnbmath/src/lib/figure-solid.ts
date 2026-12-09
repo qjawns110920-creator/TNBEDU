@@ -132,7 +132,7 @@ function posAway(p: Pt, c: Pt): LabelPos {
 export function compileSolid(raw: Record<string, unknown>): { spec: FigureSpec } | { error: string } {
   const p3raw = raw.points3 && typeof raw.points3 === "object" ? (raw.points3 as Record<string, unknown>) : {};
   const points3: Record<string, P3> = {};
-  for (const [k, p] of Object.entries(p3raw)) if (/^[A-Za-z][A-Za-z0-9_']{0,5}$/.test(k) && isP3(p)) points3[k] = [p[0], p[1], p[2]];
+  for (const [k, p] of Object.entries(p3raw)) if (/^[A-Za-z][A-Za-z0-9_'′″]{0,5}$/.test(k) && isP3(p)) points3[k] = [p[0], p[1], p[2]];
   const v3 = (raw.view3d && typeof raw.view3d === "object" ? raw.view3d : {}) as { angle?: unknown; depth?: unknown };
   // 기본 보는 방향: 다면체가 있으면 교과서 기둥·뿔처럼 비스듬히(35°, 0.5배),
   // 둥근 입체(원기둥·원뿔·구)만 있으면 정면에서 조금 위(밑면이 가로로 납작한 타원)

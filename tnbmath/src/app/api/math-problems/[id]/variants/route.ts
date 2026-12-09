@@ -5,9 +5,11 @@ import { variantAi } from "@/lib/claude";
 import { findMathType } from "@/lib/math-types";
 import { makeFigureVariants, makeVariantDrafts, type VariantImage } from "@/lib/math-variant";
 import { readMathImage } from "@/lib/math-image-store";
+import { readStoredSpec } from "@/lib/figure-origin";
 
 // GET: 이 문제에서 만들어 저장한 변형 문제 목록
 // POST: AI가 변형 문제 3개를 만들고 정답을 확인해 돌려준다(저장하지 않음 — 선생님이 고른 것만 /save로 저장)
+//   그림 문제는 먼저 /figure-spec으로 원본 설계도를 만들어 둔다(없으면 예전처럼 처음부터 그린다).
 //   그림 문제는 { pending, dropped }: 새 그림까지 만들어 돌려주고, 정답 확인은 브라우저가 그림을 PNG로 바꿔 /verify로.
 // AI를 두 번(만들기 → 다시 풀기) 부르고, 형식이 깨지면 다시 묻기도 해서 넉넉히(Vercel 모든 요금제 최대 300초)
 export const maxDuration = 300;
@@ -41,6 +43,8 @@ export async function POST(_req: Request, { params }: Ctx) {
     difficulty: p.difficulty,
     typeName: p.typeCode ? (findMathType(p.typeCode)?.type.name ?? null) : null,
     figureImageId: p.figureImageId,
+    // 원본 그림 설계도(/figure-spec에서 만들어 저장). 있으면 변형은 이것을 복사해 숫자만 고친다
+    figureSpec: readStoredSpec(p.figureSpec, p.figureImageId)?.spec ?? null,
   };
   try {
     if (p.figureImageId) {

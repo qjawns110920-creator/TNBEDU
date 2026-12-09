@@ -67,7 +67,7 @@ export function parseFigureSpec(raw: unknown): { spec: FigureSpec } | { error: s
   const points: Record<string, Pt> = {};
   if (o.points && typeof o.points === "object")
     for (const [k, p] of Object.entries(o.points as Record<string, unknown>))
-      if (/^[A-Za-z][A-Za-z0-9_']{0,5}$/.test(k) && Array.isArray(p) && num(p[0]) && num(p[1])) points[k] = [p[0], p[1]];
+      if (/^[A-Za-z][A-Za-z0-9_'′″]{0,5}$/.test(k) && Array.isArray(p) && num(p[0]) && num(p[1])) points[k] = [p[0], p[1]];
   const items = (Array.isArray(o.items) ? o.items : []).slice(0, 80) as FigureItem[];
   for (const it of items) {
     if (it?.type === "function" && !compileExpr(String(it.expr ?? ""))) return { error: `함수식을 읽지 못했어요: ${String(it.expr).slice(0, 40)}` };
