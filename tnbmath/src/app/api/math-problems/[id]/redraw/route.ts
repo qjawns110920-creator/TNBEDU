@@ -22,6 +22,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!problem.figureImageId) return NextResponse.json({ error: "원본 그림이 없어요. 먼저 그림을 넣어 주세요" }, { status: 400 });
 
   const original = await readMathImage(problem.figureImageId);
+  if (original?.mime === "image/svg+xml") return NextResponse.json({ error: "앱이 새로 그린 그림(AI 변형)이라 다시 그릴 필요가 없어요" }, { status: 400 });
   if (!original || !["image/png", "image/jpeg"].includes(original.mime)) {
     return NextResponse.json({ error: "원본 그림을 읽지 못했어요" }, { status: 500 });
   }

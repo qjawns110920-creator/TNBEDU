@@ -5,6 +5,7 @@ import { sanitizeSvg } from "@/lib/figure-svg";
 import { FIGURE_SPEC_GUIDE, parseFigureSpec, renderFigure } from "@/lib/figure-spec";
 import { cleanPrinted, parseNumber, type PrintedAnswer } from "@/lib/math-answer-fill";
 import { gradeFromUnit, unitListForPrompt } from "@/lib/math-unit-grade";
+import type { VariantImage } from "@/lib/math-variant";
 
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -330,19 +331,38 @@ ${input.note ? `- 선생님 요청(가장 우선): ${input.note.slice(0, 500)}\n
 }
 
 // AI 변형 문제: 만들기와 따로 풀어 보기(검수). 글 만들기·판정은 src/lib/math-variant.ts
+// 그림 문제는 원본 그림(generate)·새 그림(solve)을 이미지로 함께 보낸다. 설계도까지 적느라 답이 길어 토큰을 넉넉히.
 export const variantAi = {
-  generate: (prompt: string) =>
+  generate: (prompt: string, image?: VariantImage) =>
     askJson(
       "variant",
-      { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] },
+      {
+        model: AI_MODEL,
+        max_tokens: image ? 16000 : 8000,
+        messages: [
+          {
+            role: "user",
+            content: image
+              ? [{ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.base64 } }, { type: "text", text: prompt }]
+              : prompt,
+          },
+        ],
+      },
       "변형 문제 결과를 읽지 못했어요."
     ),
-  solve: (prompt: string) =>
-    askJson(
+  solve: (prompt: string, images?: (VariantImage | null)[]) => {
+    const blocks: Anthropic.ContentBlockParam[] = [];
+    (images ?? []).forEach((img, i) => {
+      if (!img) return;
+      blocks.push({ type: "text", text: `[문제 ${i + 1} 그림]` });
+      blocks.push({ type: "image", source: { type: "base64", media_type: img.mediaType, data: img.base64 } });
+    });
+    return askJson(
       "verify",
-      { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: prompt }] },
+      { model: AI_MODEL, max_tokens: 8000, messages: [{ role: "user", content: blocks.length ? [...blocks, { type: "text", text: prompt }] : prompt }] },
       "다시 풀어 보기 결과를 읽지 못했어요."
-    ),
+    );
+  },
 };
 
 // 문제은행 문제에 유형코드 붙이기(한 번에 여러 문제). 후보 목록은 캐시해 같은 학년 묶음끼리 싸게 쓴다.

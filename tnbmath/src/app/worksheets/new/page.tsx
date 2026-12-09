@@ -20,6 +20,8 @@ import {
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import VariantPanel from "@/components/math/VariantPanel";
+import { canMakeVariant } from "@/lib/math-variant";
+import { effectiveFigureId } from "@/lib/figure-svg";
 import TwinDrawer from "@/components/worksheets/TwinDrawer";
 import ProblemCard from "@/components/math/ProblemCard";
 import MathText from "@/components/MathText";
@@ -680,12 +682,13 @@ function SheetRow({
         )}
         {variantOpen && (
           <div>
-            {/\[그림\]/.test(p.problemLatex) ? (
-              <p className="text-xs text-gray-500 rounded bg-gray-50 p-2">그림·그래프가 있는 문제는 아직 변형할 수 없어요(숫자를 바꾸면 그림과 맞지 않게 돼요).</p>
+            {!canMakeVariant(p).ok ? (
+              <p className="text-xs text-gray-500 rounded bg-gray-50 p-2">{(canMakeVariant(p) as { reason: string }).reason}</p>
             ) : (
               <VariantPanel
                 problemId={p.id}
                 originalLatex={p.problemLatex}
+                originalFigureId={effectiveFigureId(p)}
                 saveLabel="저장하고 학습지에 담기"
                 onSaved={(np) => {
                   if (np?.id) onAddAfter(index, np as Problem);
