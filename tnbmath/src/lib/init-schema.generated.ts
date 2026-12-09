@@ -31,6 +31,7 @@ export const INIT_STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS \"MathImage\" (\n    \"id\" TEXT NOT NULL PRIMARY KEY,\n    \"mime\" TEXT NOT NULL,\n    \"data\" BLOB,\n    \"storageKey\" TEXT,\n    \"width\" INTEGER,\n    \"height\" INTEGER,\n    \"createdAt\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP\n)",
   "CREATE TABLE IF NOT EXISTS \"AiUsage\" (\n    \"id\" TEXT NOT NULL PRIMARY KEY,\n    \"kind\" TEXT NOT NULL,\n    \"model\" TEXT NOT NULL,\n    \"inputTokens\" INTEGER NOT NULL,\n    \"outputTokens\" INTEGER NOT NULL,\n    \"cacheWriteTokens\" INTEGER NOT NULL DEFAULT 0,\n    \"cacheReadTokens\" INTEGER NOT NULL DEFAULT 0,\n    \"createdAt\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP\n)",
   "CREATE TABLE IF NOT EXISTS \"Book\" (\n    \"id\" TEXT NOT NULL PRIMARY KEY,\n    \"title\" TEXT NOT NULL,\n    \"tagline\" TEXT,\n    \"themes\" TEXT NOT NULL DEFAULT '[]',\n    \"createdById\" TEXT,\n    \"createdAt\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,\n    \"updatedAt\" DATETIME NOT NULL\n)",
+  "CREATE TABLE IF NOT EXISTS \"PhotoRead\" (\n    \"id\" TEXT NOT NULL PRIMARY KEY,\n    \"studentId\" TEXT NOT NULL,\n    \"assignmentId\" TEXT NOT NULL,\n    \"createdAt\" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP\n)",
   "CREATE UNIQUE INDEX IF NOT EXISTS \"User_username_key\" ON \"User\"(\"username\")",
   "CREATE UNIQUE INDEX IF NOT EXISTS \"Center_name_key\" ON \"Center\"(\"name\")",
   "CREATE UNIQUE INDEX IF NOT EXISTS \"StudentProfile_userId_key\" ON \"StudentProfile\"(\"userId\")",
@@ -80,5 +81,6 @@ export const INIT_STATEMENTS: string[] = [
   "CREATE UNIQUE INDEX IF NOT EXISTS \"ReportShare_token_key\" ON \"ReportShare\"(\"token\")",
   "CREATE INDEX IF NOT EXISTS \"ReportShare_studentId_periodKind_periodKey_idx\" ON \"ReportShare\"(\"studentId\", \"periodKind\", \"periodKey\")",
   "CREATE INDEX IF NOT EXISTS \"ReportShare_expiresAt_idx\" ON \"ReportShare\"(\"expiresAt\")",
-  "CREATE INDEX IF NOT EXISTS \"AiUsage_createdAt_idx\" ON \"AiUsage\"(\"createdAt\")"
+  "CREATE INDEX IF NOT EXISTS \"AiUsage_createdAt_idx\" ON \"AiUsage\"(\"createdAt\")",
+  "CREATE INDEX IF NOT EXISTS \"PhotoRead_studentId_assignmentId_idx\" ON \"PhotoRead\"(\"studentId\", \"assignmentId\")"
 ];

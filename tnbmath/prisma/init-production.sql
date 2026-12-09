@@ -412,6 +412,14 @@ CREATE TABLE IF NOT EXISTS "Book" (
     "updatedAt" DATETIME NOT NULL
 );
 
+-- CreateTable
+CREATE TABLE IF NOT EXISTS "PhotoRead" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "studentId" TEXT NOT NULL,
+    "assignmentId" TEXT NOT NULL,
+    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "User_username_key" ON "User"("username");
 
@@ -561,4 +569,7 @@ CREATE INDEX IF NOT EXISTS "ReportShare_expiresAt_idx" ON "ReportShare"("expires
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "AiUsage_createdAt_idx" ON "AiUsage"("createdAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "PhotoRead_studentId_assignmentId_idx" ON "PhotoRead"("studentId", "assignmentId");
 

@@ -364,3 +364,25 @@ export async function classifyMathTypes(system: string, user: string): Promise<u
 export async function solveForAnswers(prompt: string): Promise<unknown> {
   return askJson("autoAnswer", { model: AI_MODEL, max_tokens: 12000, messages: [{ role: "user", content: prompt }] }, "풀이 결과를 읽지 못했어요.");
 }
+
+// 학생이 찍은 "번호. 답" 종이 사진 읽기(학생 앱 사진으로 답 채우기). 글은 photo-answers.ts photoPrompt, 정리는 cleanPhotoAnswers
+export async function readAnswerPhoto(input: { base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp"; prompt: string }): Promise<unknown> {
+  const parsed = await askJson(
+    "photoAnswer",
+    {
+      model: AI_MODEL,
+      max_tokens: 3000,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: input.mediaType, data: input.base64 } },
+            { type: "text", text: input.prompt },
+          ],
+        },
+      ],
+    },
+    "사진에서 답을 읽지 못했어요."
+  );
+  return parsed?.answers;
+}
