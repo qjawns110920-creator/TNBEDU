@@ -3,9 +3,11 @@ import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
 import { detectChoicesCount, normalizeAnswer } from "@/lib/math-worksheet";
 import { isCategory } from "@/lib/worksheet-summary";
+import { worksheetPoints } from "@/lib/worksheet-compose";
 
 // 수학 문제은행에서 고른 문제로 학습지(Worksheet) 만들기.
-// body: { title, grade?, category?, items: [{ mathProblemId, answer, points? }] } — 순서대로 1번부터. points 없으면 1점.
+// body: { title, grade?, category?, items: [{ mathProblemId, answer }] } — 순서대로 1번부터.
+// 배점은 서버가 정한다: 100점을 문제 수로 나누고 남는 점수는 어려운 문제부터(worksheetPoints). 보낸 points는 쓰지 않는다.
 // 만든 학습지는 기존 반·개인 배정과 자동 채점(정답키)을 그대로 쓴다.
 export async function POST(request: NextRequest) {
   const staff = await requireStaff();
@@ -30,7 +32,7 @@ export async function POST(request: NextRequest) {
   const ids = items.map((it) => it.mathProblemId!);
   const problems = await prisma.mathProblem.findMany({
     where: { id: { in: ids } },
-    select: { id: true, problemLatex: true, source: true },
+    select: { id: true, problemLatex: true, source: true, difficulty: true },
   });
   const byId = new Map(problems.map((p) => [p.id, p]));
   const missing = ids.filter((id) => !byId.has(id));
@@ -38,6 +40,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: `없는 문제가 ${missing.length}개 있어요(삭제됐을 수 있음)` }, { status: 400 });
   }
 
+  const points = worksheetPoints(ids.map((id) => byId.get(id)!.difficulty));
   const sources = [...new Set(problems.map((p) => p.source).filter(Boolean))];
   const worksheet = await prisma.worksheet.create({
     data: {
@@ -56,7 +59,7 @@ export async function POST(request: NextRequest) {
             number: i + 1,
             // 선생님이 확인·입력한 값: 1~5는 선지 번호로(값 3이 ⑤ 선지 내용이어도 ③)
             answer: normalizeAnswer(String(it.answer), choicesCount),
-            points: Number.isInteger(it.points) && it.points! > 0 && it.points! <= 100 ? it.points! : 1,
+            points: points[i],
             choicesCount,
             mathProblemId: it.mathProblemId!,
           };

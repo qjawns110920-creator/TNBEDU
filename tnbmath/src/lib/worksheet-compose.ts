@@ -123,6 +123,25 @@ export function distributePoints(total: number, n: number): number[] {
   return Array.from({ length: n }, (_, i) => base + (i >= n - extra ? 1 : 0));
 }
 
+// 학습지 배점(원장님 결정 2026-12-09): 항상 100점을 문제 수로 나눈다(선생님이 문항별로 정하지 않음).
+// 나눠떨어지지 않으면 남는 1점씩을 어려운 문제부터 준다(최상>상>중>중하>하). 난이도가 같거나 없으면 뒷번호부터.
+// 예: 15문제(모두 같은 난이도) → 1~5번 6점, 6~15번 7점. 100문제가 넘으면 0점 문제가 생긴다(한 학습지 200문제까지).
+export const WORKSHEET_TOTAL_POINTS = 100;
+export function worksheetPoints(difficulties: (string | null | undefined)[], total = WORKSHEET_TOTAL_POINTS): number[] {
+  const n = difficulties.length;
+  if (n === 0) return [];
+  const base = Math.floor(total / n);
+  const extra = total - base * n;
+  const out = Array.from({ length: n }, () => base);
+  const rank = (i: number) => {
+    const r = difficultyRank(difficulties[i]);
+    return r === 99 ? -1 : r; // 난이도 모름은 가장 쉬운 쪽으로
+  };
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => rank(b) - rank(a) || b - a);
+  for (const i of order.slice(0, extra)) out[i] += 1;
+  return out;
+}
+
 // ── 범위·조건으로 고르기(학습지 만들기 1단계) ──
 // 고른 유형마다 문제 수를 고르게 나누고, 한 유형 안에서는 고른 난이도들을 고르게 섞는다.
 // 어떤 유형에 문제가 모자라면 남는 몫을 문제가 있는 다른 유형으로 넘긴다.

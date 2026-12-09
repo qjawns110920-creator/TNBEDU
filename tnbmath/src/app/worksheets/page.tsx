@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { answerText } from "@/lib/math-answer";
+import { worksheetPoints } from "@/lib/worksheet-compose";
 import WorksheetTable from "@/components/worksheets/WorksheetTable";
 import WorksheetTrash from "@/components/worksheets/WorksheetTrash";
 import AssignDialog from "@/components/worksheets/AssignDialog";
@@ -17,7 +18,6 @@ interface Tag {
 type WorksheetRow = WorksheetListRow;
 interface ItemDraft {
   answer: string;
-  points: number;
   objective: boolean; // 객관식이면 choicesCount=5
 }
 
@@ -40,21 +40,10 @@ export default function WorksheetsPage() {
   const [count, setCount] = useState(5);
   const [items, setItems] = useState<ItemDraft[]>([]);
   const [saving, setSaving] = useState(false);
-  const [equalPoints, setEqualPoints] = useState(true); // 100점 만점 균등분배
   const [recognizing, setRecognizing] = useState(false);
 
-  // 100점 만점을 문항 수만큼 균등 분배(합계 100, 정수). 앞 문항부터 나머지 +1.
-  function distributePoints(n: number): number[] {
-    if (n <= 0) return [];
-    const base = Math.floor(100 / n);
-    const rem = 100 - base * n;
-    return Array.from({ length: n }, (_, i) => base + (i < rem ? 1 : 0));
-  }
-
-  function pointsForIndex(i: number): number {
-    if (equalPoints) return distributePoints(items.length)[i] ?? 0;
-    return items[i]?.points ?? 0;
-  }
+  // 배점: 항상 100점을 문항 수로 나눈다(남는 점수는 뒷번호부터). 저장할 때 서버도 같은 규칙으로 다시 계산한다.
+  const points = worksheetPoints(items.map(() => null));
 
   async function load() {
     const [wRes, tRes] = await Promise.all([fetch("/api/worksheets"), fetch("/api/tags?subject=math")]);
@@ -80,7 +69,6 @@ export default function WorksheetsPage() {
     setItems(
       Array.from({ length: Math.max(1, count) }, () => ({
         answer: "",
-        points: 1,
         objective: true,
       }))
     );
@@ -128,8 +116,7 @@ export default function WorksheetsPage() {
       setItems(
         sorted.map((it) => ({
           answer: answerText(it.answer ?? ""),
-          points: 1,
-          objective: it.objective,
+            objective: it.objective,
         }))
       );
     } catch (e) {
@@ -157,7 +144,6 @@ export default function WorksheetsPage() {
       items: items.map((it, idx) => ({
         number: idx + 1,
         answer: it.answer.trim(),
-        points: equalPoints ? distributePoints(items.length)[idx] : it.points,
         choicesCount: it.objective ? 5 : null,
         tagIds: unitTagId ? [unitTagId] : [],
       })),
@@ -332,28 +318,12 @@ export default function WorksheetsPage() {
           </label>
         </div>
 
-        {/* 배점 방식 */}
-        <div className="flex items-center gap-4 flex-wrap bg-gray-50 rounded-lg px-3 py-2">
-          <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={equalPoints}
-              onChange={(e) => setEqualPoints(e.target.checked)}
-            />
-            배점 균등분배 (100점 만점을 문항 수로 나눔)
-          </label>
-          {equalPoints && items.length > 0 && (
-            <span className="text-xs text-gray-500">
-              문항당 {distributePoints(items.length)[0]}점
-              {distributePoints(items.length)[0] !==
-                distributePoints(items.length)[items.length - 1] &&
-                ` (앞 문항은 +1점, 합계 100점)`}
-            </span>
-          )}
-          {!equalPoints && (
-            <span className="text-xs text-gray-500">배점 직접 입력</span>
-          )}
-        </div>
+        {items.length > 0 && (
+          <p className="text-xs text-gray-500 bg-gray-50 rounded-lg px-3 py-2" data-testid="points-note">
+            배점: 100점 만점을 {items.length}문항으로 자동으로 나눠요
+            {points[0] !== points[points.length - 1] && ` (${points[0]}점 · 뒷번호 ${points[points.length - 1]}점)`}
+          </p>
+        )}
 
         {items.length > 0 && (
           <div className="space-y-2">
@@ -374,19 +344,9 @@ export default function WorksheetsPage() {
                   placeholder={it.objective ? "①~⑤" : "정답(주관식)"}
                   className="col-span-5 border border-gray-300 rounded-lg px-2 py-1.5 text-sm"
                 />
-                {equalPoints ? (
-                  <div className="col-span-3 px-2 py-1.5 text-sm text-gray-500 bg-gray-50 rounded-lg text-center">
-                    {pointsForIndex(i)}점
-                  </div>
-                ) : (
-                  <input
-                    type="number"
-                    min={1}
-                    value={it.points}
-                    onChange={(e) => updateItem(i, { points: Number(e.target.value) })}
-                    className="col-span-3 border border-gray-300 rounded-lg px-2 py-1.5 text-sm"
-                  />
-                )}
+                <div className="col-span-3 px-2 py-1.5 text-sm text-gray-500 bg-gray-50 rounded-lg text-center">
+                  {points[i]}점
+                </div>
                 <label className="col-span-3 flex items-center gap-1 text-xs text-gray-600">
                   <input
                     type="checkbox"

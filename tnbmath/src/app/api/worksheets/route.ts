@@ -4,11 +4,11 @@ import { answerText } from "@/lib/math-answer";
 import { classScopeWhere, requireStaff } from "@/lib/api-auth";
 import { loadWorksheetList } from "@/lib/worksheet-list";
 import { isCategory } from "@/lib/worksheet-summary";
+import { worksheetPoints } from "@/lib/worksheet-compose";
 
 interface ItemInput {
   number: number;
   answer: string;
-  points?: number;
   choicesCount?: number | null;
   tagIds?: string[];
 }
@@ -44,6 +44,11 @@ export async function POST(request: NextRequest) {
     }
   }
 
+  // 배점은 서버가 정한다: 100점을 문항 수로 나누고 남는 점수는 뒷번호부터(난이도 정보 없음)
+  const order = items.map((it, i) => ({ n: it.number, i })).sort((a, b) => a.n - b.n);
+  const pts = worksheetPoints(order.map(() => null));
+  const pointsOf = new Map(order.map((o, k) => [o.i, pts[k]]));
+
   const worksheet = await prisma.worksheet.create({
     data: {
       subject: "math",
@@ -55,10 +60,10 @@ export async function POST(request: NextRequest) {
       createdById: staff.sub,
       itemCount: items.length,
       items: {
-        create: items.map((it) => ({
+        create: items.map((it, i) => ({
           number: it.number,
           answer: it.choicesCount === 5 ? String(it.answer).trim() : answerText(String(it.answer)),
-          points: it.points ?? 1,
+          points: pointsOf.get(i) ?? 0,
           choicesCount: it.choicesCount ?? null,
           itemTags:
             it.tagIds && it.tagIds.length > 0
