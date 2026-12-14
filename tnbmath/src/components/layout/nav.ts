@@ -46,6 +46,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/admin/users", label: "계정 관리", adminOnly: true },
       { href: "/admin/ai-usage", label: "AI 사용량", adminOnly: true },
       { href: "/admin/backup", label: "데이터 백업", adminOnly: true },
+      { href: "/admin/bank-import", label: "문제 묶음 가져오기", adminOnly: true },
     ],
   },
 ];
