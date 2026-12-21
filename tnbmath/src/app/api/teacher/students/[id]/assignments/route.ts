@@ -30,6 +30,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     where: {
       OR: [{ classId: { in: classIds }, active: true }, { id: { in: [...latest.keys()] } }],
       assessment: { worksheetId: { not: null } },
+      isBook: false, // 교재는 교재 탭에서
     },
     orderBy: { assignedAt: "desc" },
     include: {

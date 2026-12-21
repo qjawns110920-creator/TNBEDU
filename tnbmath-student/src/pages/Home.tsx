@@ -19,6 +19,7 @@ interface Props {
   onSolve: (assignmentId: string, title: string, done: boolean) => void;
   onWrongNotes: () => void;
   onVideos: () => void;
+  onBooks: () => void;
   onNotifications: () => void;
 }
 
@@ -47,6 +48,7 @@ export default function Home({
   onSolve,
   onWrongNotes,
   onVideos,
+  onBooks,
   onNotifications,
 }: Props) {
   const enrolled = student.status === "enrolled";
@@ -245,6 +247,17 @@ export default function Home({
 
         {enrolled && (
           <div className="grid grid-cols-2 gap-3">
+            <button
+              onClick={onBooks}
+              className="col-span-2 bg-white rounded-2xl p-4 shadow-sm text-left flex items-center gap-3"
+            >
+              <span className="text-2xl">📘</span>
+              <span className="flex-1">
+                <span className="block font-medium text-gray-800">교재</span>
+                <span className="block text-xs text-gray-500">종이 교재 쪽마다 답 내고 바로 채점</span>
+              </span>
+              <span className="text-sm text-[#245B3E]">열기 ›</span>
+            </button>
             <button
               onClick={onWrongNotes}
               className="bg-white rounded-2xl p-4 shadow-sm text-left"

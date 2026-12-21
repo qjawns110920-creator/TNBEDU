@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { bookPages, bookSections, itemLabel, pageLabel, pageProgress, planBook, progressText, wrongSheetTitle } from "@/lib/textbook";
+
+const it_ = (id: string, number: number, page: number | null, section: string | null, label: string | null = null) => ({ id, number, page, section, label });
+
+describe("교재 쪽 묶기", () => {
+  it("쪽 순서대로, 쪽 안은 교재 순서로, 단원으로 묶는다", () => {
+    const s = bookSections([it_("c", 3, 4, "다항식의 연산"), it_("a", 1, 3, "다항식의 연산"), it_("b", 2, 3, "다항식의 연산"), it_("d", 4, 10, "항등식과 나머지정리")]);
+    expect(s.map((x) => x.title)).toEqual(["다항식의 연산", "항등식과 나머지정리"]);
+    expect(s[0].pages.map((p) => [p.page, p.items.map((i) => i.id)])).toEqual([
+      [3, ["a", "b"]],
+      [4, ["c"]],
+    ]);
+  });
+
+  it("쪽이 없는 문항은 맨 뒤 '쪽 없음', 단원이 없으면 '기타'", () => {
+    const pages = bookPages([it_("x", 1, null, null), it_("y", 2, 5, "A")]);
+    expect(pages.map((p) => [p.page, p.section])).toEqual([
+      [5, "A"],
+      [0, "기타"],
+    ]);
+    expect(pageLabel(0)).toBe("쪽 없음");
+    expect(pageLabel(12)).toBe("12P");
+  });
+
+  it("문항 이름은 교재 이름이 있으면 그것, 없으면 n번", () => {
+    expect(itemLabel({ label: "유형 003 유제", number: 7 })).toBe("유형 003 유제");
+    expect(itemLabel({ label: " ", number: 7 })).toBe("7번");
+  });
+});
+
+describe("쪽 진도", () => {
+  it("모두 O·X면 완료됨", () => {
+    const p = pageProgress(["O", "X", "O"]);
+    expect(p).toMatchObject({ total: 3, marked: 3, wrong: 1, complete: true });
+    expect(progressText(p)).toBe("완료됨");
+  });
+  it("확인 대기는 채점한 것으로 세지 않는다", () => {
+    const p = pageProgress(["O", "review", "none"]);
+    expect(p).toMatchObject({ marked: 1, review: 1, complete: false });
+    expect(progressText(p)).toBe("1/3");
+  });
+  it("아무것도 안 했으면 빈 글자", () => expect(progressText(pageProgress(["none", "none"]))).toBe(""));
+});
+
+describe("문제은행 → 교재", () => {
+  it("쪽·번호 순서로 놓고, 쪽이나 정답이 없는 문제는 뺀다", () => {
+    const plan = planBook([
+      { id: "p2", sourcePage: 8, number: 2, unit: "제곱근", answer: "③" },
+      { id: "p1", sourcePage: 8, number: 1, unit: "제곱근", answer: " 4 " },
+      { id: "p0", sourcePage: 7, number: 5, unit: null, answer: "②" },
+      { id: "np", sourcePage: null, number: 1, unit: null, answer: "①" },
+      { id: "na", sourcePage: 9, number: 1, unit: null, answer: "" },
+    ]);
+    expect(plan.items.map((i) => i.mathProblemId)).toEqual(["p0", "p1", "p2"]);
+    expect(plan.items[1]).toEqual({ mathProblemId: "p1", page: 8, section: "제곱근", label: "1번", answer: "4" });
+    expect(plan.items[0].section).toBeNull();
+    expect(plan).toMatchObject({ noPage: 1, noAnswer: 1 });
+  });
+});
+
+describe("오답학습지 제목", () => {
+  it("쪽 범위를 붙인다", () => {
+    expect(wrongSheetTitle("LOGIN 3-1", [15, 12, 12])).toBe("LOGIN 3-1 오답 (12~15P)");
+    expect(wrongSheetTitle("LOGIN 3-1", [9])).toBe("LOGIN 3-1 오답 (9P)");
+  });
+});

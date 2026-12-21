@@ -70,7 +70,7 @@ export async function loadAssignmentProgress(classWhere: Record<string, unknown>
   if (classes.length === 0) return [];
   const byClass = new Map(classes.map((c) => [c.id, c]));
   const assignments = await prisma.assignment.findMany({
-    where: { classId: { in: classes.map((c) => c.id) }, active: true, ...assignmentWhere },
+    where: { classId: { in: classes.map((c) => c.id) }, active: true, isBook: false, ...assignmentWhere },
     select: {
       id: true,
       title: true,

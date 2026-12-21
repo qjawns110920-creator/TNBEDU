@@ -50,6 +50,10 @@ export async function POST(request: NextRequest) {
   if (!assignment) {
     return NextResponse.json({ error: "과제를 찾을 수 없습니다" }, { status: 404 });
   }
+  // 교재는 한꺼번에 내지 않고 쪽마다 낸다(/api/student/textbooks/[id]/pages/[page])
+  if (assignment.isBook) {
+    return NextResponse.json({ error: "교재는 교재 탭에서 쪽마다 제출해요" }, { status: 400 });
+  }
 
   const enrolled = await prisma.enrollment.findFirst({
     where: {

@@ -58,14 +58,23 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
   });
   it("이미 있으면 아무것도 안 한다(두 번 실행해도 안전)", () => {
     expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck", "answerSource", "figureSpec"] })).toEqual([]);
-    expect(planAddColumns({ WorksheetItem: ["id", "clinicOf"] })).toEqual([]);
-    expect(planAddColumns({ WorksheetItem: ["id"] })).toEqual(['ALTER TABLE "WorksheetItem" ADD COLUMN "clinicOf" TEXT']);
+    expect(planAddColumns({ WorksheetItem: ["id", "clinicOf", "page", "section", "label"] })).toEqual([]);
+    expect(planAddColumns({ WorksheetItem: ["id", "page", "section", "label"] })).toEqual(['ALTER TABLE "WorksheetItem" ADD COLUMN "clinicOf" TEXT']);
   });
   it("학습지 표: 분류·만든 사람·휴지통 칸을 덧붙인다", () => {
     expect(planAddColumns({ Worksheet: ["id", "isPlacement"] })).toEqual([
       'ALTER TABLE "Worksheet" ADD COLUMN "category" TEXT',
       'ALTER TABLE "Worksheet" ADD COLUMN "createdById" TEXT',
       'ALTER TABLE "Worksheet" ADD COLUMN "deletedAt" DATETIME',
+      'ALTER TABLE "Worksheet" ADD COLUMN "isBook" BOOLEAN NOT NULL DEFAULT false',
+    ]);
+  });
+  it("교재: 학습지·숙제의 교재 표시와 문항의 쪽·단원·이름 칸을 덧붙인다", () => {
+    expect(planAddColumns({ Assignment: ["id"], WorksheetItem: ["id", "clinicOf"] })).toEqual([
+      'ALTER TABLE "Assignment" ADD COLUMN "isBook" BOOLEAN NOT NULL DEFAULT false',
+      'ALTER TABLE "WorksheetItem" ADD COLUMN "page" INTEGER',
+      'ALTER TABLE "WorksheetItem" ADD COLUMN "section" TEXT',
+      'ALTER TABLE "WorksheetItem" ADD COLUMN "label" TEXT',
     ]);
   });
   it("표가 없으면 건너뛴다", () => expect(planAddColumns({})).toEqual([]));

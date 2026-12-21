@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { resolveClinicNotes } from "@/lib/wrong-clinic-server";
 import { requireStaff, canAccessClass } from "@/lib/api-auth";
 import { isTarget } from "@/lib/assignment-targets";
 import { buildMetas, loadAssignment } from "@/lib/submission-grade";
-import { areaNamesForAnswers, computeBreakdown } from "@/lib/achievement";
+import { refreshMarkedSubmission } from "@/lib/marks-server";
 import { markOf, summarizeMarks, type Mark } from "@/lib/teacher-marks";
 
 // 선생님 터치 채점: 한 학생의 한 숙제를 문항마다 O / X / 취소로 채점한다(누를 때마다 바로 저장).
@@ -133,26 +132,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     else if (!(await prisma.wrongNote.findUnique({ where: { answerId: saved.id } }))) await prisma.wrongNote.create({ data: { studentId, answerId: saved.id } });
   }
 
-  // 점수·상태 다시 계산
-  const answers = await prisma.answer.findMany({ where: { submissionId: subId } });
-  const s = summarizeMarks(metas, answers);
-  const status = s.complete ? "graded" : "grading";
-  await prisma.submission.update({
-    where: { id: subId },
-    data: { status, score: s.score, totalPoints: s.totalPoints, correctCount: s.correctCount, itemCount: s.itemCount, submittedAt: sub.submittedAt ?? new Date() },
-  });
-  // 성취도: 다 채점했을 때만(리포트는 채점이 끝난 것만 센다)
-  await prisma.achievementSnapshot.deleteMany({ where: { submissionId: subId } });
-  if (s.complete) {
-    const areaMap = await areaNamesForAnswers(answers.map((r) => ({ refId: r.refId, refType: r.refType })));
-    const breakdown = computeBreakdown(
-      answers.map((r) => ({ refId: r.refId, isCorrect: r.isCorrect })),
-      areaMap
-    );
-    await prisma.achievementSnapshot.create({
-      data: { studentId, submissionId: subId, subject: assignment.assessment.subject, overallRate: breakdown.overall.rate, byArea: JSON.stringify(breakdown.areas) },
-    });
-  }
-  await resolveClinicNotes(subId); // 오답 클리닉 학습지면 다 맞힌 원래 오답을 복습 완료로
+  const { summary, status } = await refreshMarkedSubmission(assignment, subId, studentId, sub.submittedAt);
+  // 교재는 문항이 많아 문항 목록을 다시 보내지 않는다(화면은 점수·상태만 쓴다)
+  if (assignment.isBook) return NextResponse.json({ summary, status });
   return NextResponse.json(await view(assignment, studentId, await latestSubmission(id, studentId)));
 }

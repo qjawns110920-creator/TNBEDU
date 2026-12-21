@@ -14,7 +14,8 @@ export async function GET(request: NextRequest) {
   // 담당자는 본인 담당반 과제만
   const scope = isAdmin(staff) ? {} : { class: { teacherId: staff.sub } };
   const assignments = await prisma.assignment.findMany({
-    where: classId ? { classId, ...scope } : scope,
+    // 교재(isBook)는 숙제 관리에 안 나온다(학생별 학습 → 교재 탭에서 다룬다)
+    where: classId ? { classId, isBook: false, ...scope } : { isBook: false, ...scope },
     include: {
       assessment: {
         include: { worksheet: { select: { id: true, title: true } } },

@@ -14,7 +14,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const raw = execFileSync(
   "npx",
   ["prisma", "migrate", "diff", "--from-empty", "--to-schema", "prisma/schema.prisma", "--script"],
-  { cwd: root, encoding: "utf8" }
+  // Windows에서는 npx가 npx.cmd라 셸을 거쳐야 찾는다
+  { cwd: root, encoding: "utf8", shell: process.platform === "win32" }
 );
 const sql = raw
   .replace(/CREATE TABLE /g, "CREATE TABLE IF NOT EXISTS ")

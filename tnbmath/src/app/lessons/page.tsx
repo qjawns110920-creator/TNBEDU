@@ -1,11 +1,13 @@
 "use client";
 
 // 수업 → 학생별 학습: 왼쪽 학생 목록(학년/반), 오른쪽 그 학생에게 나간 학습지·점수(채점 버튼 → 터치 채점)와 유형분석.
+// 교재 탭: 학생에게 준 교재를 쪽마다 채점(components/lessons/BookPanel).
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import GradePanel from "@/components/lessons/GradePanel";
 import TypeAnalysis from "@/components/lessons/TypeAnalysis";
 import ClinicPanel from "@/components/lessons/ClinicPanel";
+import BookPanel from "@/components/lessons/BookPanel";
 import { gradeLabel } from "@/lib/teacher-marks";
 import { shortDate } from "@/lib/worksheet-summary";
 
@@ -43,7 +45,7 @@ function Lessons() {
   const params = useSearchParams();
   const selected = params.get("student");
   const tabParam = params.get("tab");
-  const tab = tabParam === "types" || tabParam === "clinic" ? tabParam : "sheets";
+  const tab = tabParam === "types" || tabParam === "clinic" || tabParam === "book" ? tabParam : "sheets";
 
   const [roster, setRoster] = useState<{ classes: ClassInfo[]; students: Student[] } | null>(null);
   const [mode, setMode] = useState<"grade" | "class">("grade");
@@ -178,6 +180,7 @@ function Lessons() {
                 {(
                   [
                     ["sheets", "학습지"],
+                    ["book", "교재"],
                     ["types", "유형분석"],
                     ["clinic", "오답 클리닉"],
                   ] as const
@@ -187,7 +190,9 @@ function Lessons() {
                   </button>
                 ))}
               </div>
-              {tab === "types" ? (
+              {tab === "book" ? (
+                <BookPanel key={selected} studentId={selected} />
+              ) : tab === "types" ? (
                 <TypeAnalysis studentId={selected} />
               ) : tab === "clinic" ? (
                 <ClinicPanel key={selected} studentId={selected} onMade={loadRows} />

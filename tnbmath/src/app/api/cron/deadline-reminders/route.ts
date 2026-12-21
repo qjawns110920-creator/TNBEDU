@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
   const assignments = await prisma.assignment.findMany({
-    where: { active: true, dueAt: { gte: now, lte: in24h } },
+    where: { active: true, isBook: false, dueAt: { gte: now, lte: in24h } },
     include: {
       class: {
         include: {

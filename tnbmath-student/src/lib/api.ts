@@ -138,6 +138,51 @@ export function getAssignments(): Promise<{ assignments: AssignmentRow[] }> {
   return authGet("/api/student/assignments");
 }
 
+// ── 교재(쪽마다 답을 내고 바로 채점) ──
+export type BookItemState = "none" | "O" | "X" | "review";
+export interface BookProgress {
+  total: number;
+  marked: number;
+  wrong: number;
+  review: number;
+  complete: boolean;
+}
+export interface BookRow extends BookProgress {
+  assignmentId: string;
+  title: string;
+}
+export interface BookItem {
+  itemId: string;
+  label: string;
+  choicesCount: number | null;
+  selected: string;
+  state: BookItemState;
+  correct: string | null; // 틀린 문항만
+}
+export interface BookPage {
+  page: number;
+  progress: BookProgress;
+  items: BookItem[];
+}
+export interface BookDetail {
+  assignment: { id: string; title: string };
+  progress: BookProgress;
+  sections: { title: string; pages: BookPage[] }[];
+}
+export function getBooks(): Promise<{ books: BookRow[] }> {
+  return authGet("/api/student/textbooks");
+}
+export function getBook(assignmentId: string): Promise<BookDetail> {
+  return authGet(`/api/student/textbooks/${assignmentId}`);
+}
+export function submitBookPage(
+  assignmentId: string,
+  page: number,
+  answers: { itemId: string; selected: string }[]
+): Promise<{ graded: number }> {
+  return authPost(`/api/student/textbooks/${assignmentId}/pages/${page}`, { answers });
+}
+
 
 export interface WorksheetSolveItem {
   itemId: string;
