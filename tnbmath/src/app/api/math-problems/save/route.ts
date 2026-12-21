@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
         problemLatex,
         dupKey: duplicateKey(problemLatex),
         solution: text(p.solution),
-        ...(answer ? { answer: fitAnswer(answer, problemLatex), answerSource: "정답지" } : {}),
+        ...(answer ? { answer: fitAnswer(answer, problemLatex, true), answerSource: "정답지" } : {}),
         sourcePage: Number.isInteger(body.page) && body.page > 0 ? body.page : null,
         ...ids,
       },

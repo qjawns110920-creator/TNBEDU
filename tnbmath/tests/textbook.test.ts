@@ -65,3 +65,13 @@ describe("오답학습지 제목", () => {
     expect(wrongSheetTitle("LOGIN 3-1", [9])).toBe("LOGIN 3-1 오답 (9P)");
   });
 });
+
+describe("planBook 교재 번호", () => {
+  it("문제에 교재 번호(label)가 있으면 그 이름을 쓴다", () => {
+    const plan = planBook([
+      { id: "a", sourcePage: 10, number: 2, label: "001-1 (2)", unit: "제곱근", answer: "±3" },
+      { id: "b", sourcePage: 10, number: 1, label: null, unit: "제곱근", answer: "4" },
+    ]);
+    expect(plan.items.map((i) => i.label)).toEqual(["1번", "001-1 (2)"]);
+  });
+});

@@ -93,6 +93,7 @@ export interface BookSourceProblem {
   id: string;
   sourcePage: number | null;
   number: number | null;
+  label?: string | null; // 교재에 적힌 문항 이름
   unit: string | null;
   answer: string | null;
   createdAt?: Date | string;
@@ -127,7 +128,7 @@ export function planBook(problems: BookSourceProblem[]): BookPlan {
       mathProblemId: p.id,
       page: p.sourcePage,
       section: p.unit?.trim() || null,
-      label: p.number ? `${p.number}번` : null,
+      label: p.label?.trim() || (p.number ? `${p.number}번` : null),
       answer: p.answer,
     })),
     noPage,

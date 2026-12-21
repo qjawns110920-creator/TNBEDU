@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerFromStoredValue, detectChoicesCount, normalizeAnswer, stripFigurePlaceholder } from "@/lib/math-worksheet";
+import { answerFromStoredValue, choiceSet, detectChoicesCount, normalizeAnswer, sameChoices, stripFigurePlaceholder } from "@/lib/math-worksheet";
 import { parseBox } from "@/lib/claude";
 
 describe("객관식 판별·선생님 입력 정답 통일", () => {
@@ -62,5 +62,21 @@ describe("parseBox (모델 좌표 0~1000 → 0~1)", () => {
     expect(parseBox([1, 2, 3])).toBeUndefined();
     expect(parseBox("10,20,30,40")).toBeUndefined();
     expect(parseBox([100, 100, 105, 400])).toBeUndefined();
+  });
+});
+
+describe("정답이 여러 개인 객관식", () => {
+  it("keepAll이면 모든 번호를 순서대로 남기고, 아니면 예전처럼 첫 번째만", () => {
+    expect(normalizeAnswer("⑤, ④", 5, true)).toBe("④⑤");
+    expect(normalizeAnswer("④, ⑤", 5)).toBe("④");
+    expect(normalizeAnswer("③", 5, true)).toBe("③");
+    expect(answerFromStoredValue("①, ④", 5, "① a ② b ③ c ④ d ⑤ e", true)).toBe("①④");
+  });
+  it("고른 번호 묶음이 정답 묶음과 같아야 맞다", () => {
+    expect(choiceSet("⑤④")).toEqual(["④", "⑤"]);
+    expect(sameChoices("⑤④", "④⑤")).toBe(true);
+    expect(sameChoices("④", "④⑤")).toBe(false);
+    expect(sameChoices("③④⑤", "④⑤")).toBe(false);
+    expect(sameChoices("", "④⑤")).toBe(false);
   });
 });

@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS "MathProblem" (
     "unit" TEXT,
     "difficulty" TEXT,
     "number" INTEGER,
+    "label" TEXT,
     "problemLatex" TEXT NOT NULL,
     "answer" TEXT,
     "answerLatex" TEXT,

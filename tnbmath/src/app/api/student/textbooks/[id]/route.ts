@@ -24,6 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           itemId: it.refId,
           label: it.label,
           choicesCount: it.choicesCount,
+          multi: it.multi, // 정답 개수만(교재에도 "정답 2개"라고 적혀 있다)
           selected: it.selected,
           state: it.state,
           correct: it.state === "X" ? it.correct : null,

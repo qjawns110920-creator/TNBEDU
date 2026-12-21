@@ -2,7 +2,7 @@
 // 서버 전용(유형코드표가 커서). 화면은 /api/math-problems/import 의 dryRun으로 검사 결과를 받는다.
 //
 // 묶음 파일 모양: { "format": "tnbmath-bank", "version": 1, "items": [ 문항, ... ] }
-// 문항: { source, sourceType?, number?, page?, grade?, typeCode?, unit?, difficulty?,
+// 문항: { source, sourceType?, number?, label?, page?, grade?, typeCode?, unit?, difficulty?,
 //         problemLatex, answer?, solution?, figure?: { base64, mime, width?, height? } }
 import { findMathType } from "@/lib/math-types";
 import { SOURCE_TYPES } from "@/lib/content-policy";
@@ -15,6 +15,7 @@ export interface ImportItem {
   source: string;
   sourceType: (typeof SOURCE_TYPES)[number];
   number: number | null;
+  label: string | null; // 교재에 적힌 문항 이름(예 "001-1 (2)")
   page: number | null;
   grade: string | null;
   typeCode: string | null;
@@ -81,6 +82,7 @@ export function checkImportItem(raw: unknown): CheckResult {
       source,
       sourceType: st as ImportItem["sourceType"],
       number: posInt(r.number),
+      label: text(r.label)?.slice(0, 40) ?? null,
       page: posInt(r.page),
       grade,
       typeCode,

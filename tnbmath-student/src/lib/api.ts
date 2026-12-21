@@ -155,6 +155,7 @@ export interface BookItem {
   itemId: string;
   label: string;
   choicesCount: number | null;
+  multi?: number; // 객관식 정답 개수(2 이상이면 여러 개 고르기)
   selected: string;
   state: BookItemState;
   correct: string | null; // 틀린 문항만
