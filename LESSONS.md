@@ -313,3 +313,15 @@
 - 앞으로: 작은 node http 서버(예: 3200 포트)를 띄워 받은 본문을 파일에 적고 가짜 응답(usage 포함)을 돌려준 뒤, `ANTHROPIC_BASE_URL=http://localhost:3200 ANTHROPIC_API_KEY=fake-key`로 next dev를 켜서 화면에서 실제로 올려 본다. 404를 한 번 돌려주면 예전 모델로 다시 하는 길도 확인된다.
 - 확인법: 기록 파일에서 쪽마다 model·thinking·system(cache_control)이 기대대로인지, AI 사용량 화면에 모델별 줄이 생기는지
 - 기록: 2026-12-09 처음 / 반복 0회
+
+## 2026-12-21 · 교재 탭(쪽마다 채점)
+- 교재 한 권 = isBook 학습지 + 학생마다 isBook 숙제 하나. 채점 기록(Submission) 하나에 쪽마다 답·O·X가 쌓이고, 점수·상태 다시 계산은 선생님 터치 채점과 같은 함수(marks-server.ts)를 쓴다. 같은 계산이 두 곳에 생기면 바로 lib로 뺀다.
+- 숙제 목록을 읽는 곳이 여러 군데(숙제 관리, 현황판, 리포트, 학생 앱, 마감 알림, 학습지 목록)라 isBook을 빠뜨리면 600문제짜리 숙제가 튀어나온다. 새 종류의 숙제를 만들면 `assignment.findMany`를 전부 찾아 하나씩 판단한다.
+- 교재는 쪽마다 번호가 다시 1번부터라 "출처+번호" 중복 규칙에 걸려 13문제 중 5문제만 들어갔다. 실제 모양(쪽마다 1번부터)의 가짜 데이터로 넣어 보고 잡았다 → 중복 열쇠에 쪽을 넣었다.
+
+## Windows에서 git stash를 쓰면 생성 파일의 줄바꿈이 바뀐다
+- 언제: 원장님 PC(Windows, core.autocrlf=true)에서 작업 중 git stash/checkout을 할 때
+- 문제: lint를 비교하려고 stash → pop 했더니 init-production.sql이 CRLF로 바뀌어 init-schema 테스트(앱 안 문장과 파일이 같은지)가 실패했다.
+- 앞으로: 비교가 필요하면 stash 대신 `git worktree`나 `git show`로 본다. 테스트가 갑자기 실패하면 `file`로 줄바꿈부터 보고, `npm run gen:init-sql`로 다시 만든다.
+- 확인법: 커밋 전 `npx vitest run`이 모두 통과하는가
+- 기록: 2026-12-21 처음 / 반복 0회

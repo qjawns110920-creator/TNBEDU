@@ -72,7 +72,8 @@ async function assigneeNames(worksheetIds: string[], classWhere: { teacherId?: s
 
 export async function loadWorksheetList(opts: { trash: boolean; classWhere?: { teacherId?: string } }): Promise<WorksheetListRow[]> {
   const worksheets = await prisma.worksheet.findMany({
-    where: opts.trash ? { deletedAt: { not: null } } : { deletedAt: null },
+    // 교재(isBook)는 학습지 목록에 안 나온다(학생별 학습 → 교재 탭에서 다룬다)
+    where: opts.trash ? { deletedAt: { not: null }, isBook: false } : { deletedAt: null, isBook: false },
     orderBy: opts.trash ? { deletedAt: "desc" } : { createdAt: "desc" },
     include: { items: { select: { mathProblemId: true } } },
   });

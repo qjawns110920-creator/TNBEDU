@@ -26,7 +26,7 @@ export async function GET(
       },
     },
   });
-  if (!assignment) {
+  if (!assignment || assignment.isBook) {
     return NextResponse.json({ error: "과제를 찾을 수 없습니다" }, { status: 404 });
   }
 

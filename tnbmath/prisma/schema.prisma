@@ -149,6 +149,7 @@ model Assignment {
   assessmentId String
   title        String
   studentIds   String?   // JSON 배열(StudentProfile.id). null/빈값=반 전체, 값 있으면 지정 학생만
+  isBook       Boolean   @default(false) // 교재를 준 것(숙제 목록·현황판·리포트에 안 나오고, 교재 탭에서 쪽마다 채점)
   assignedAt   DateTime  @default(now())
   dueAt        DateTime?
   active       Boolean   @default(true)
@@ -323,6 +324,7 @@ model Worksheet {
   fileUrl   String?  // 문제지 이미지/PDF URL
   itemCount Int      @default(0)
   isPlacement Boolean @default(false) // 입학테스트용 학습지(입학테스트 화면에서 고를 수 있다)
+  isBook      Boolean @default(false) // 교재 한 권(문항마다 쪽·단원). 학습지 목록에는 안 나온다(src/lib/textbook.ts)
   category    String?  // 분류: 내신대비·연습문제·모의고사·수능·테스트·숙제(src/lib/worksheet-summary.ts)
   createdById String?  // 만든 선생님(User.id). 예전 학습지는 비어 있다
   deletedAt   DateTime? // 휴지통에 넣은 때(30일 뒤 완전히 지움). null이면 보통 학습지
@@ -398,6 +400,9 @@ model WorksheetItem {
   choicesCount Int?   // 객관식이면 선지 수(예: 5=①~⑤), 주관식이면 null
   mathProblemId String? // 문제은행에서 골라 만든 학습지면 원본 MathProblem
   clinicOf     String? // 오답 클리닉 문항이면 원래 오답(Answer.id) JSON 배열 — 모두 맞히면 그 오답노트 복습 완료
+  page         Int?    // 교재 문항: 교재 쪽 번호
+  section      String? // 교재 문항: 단원 이름(쪽 목록을 묶는 제목)
+  label        String? // 교재 문항: 교재에 적힌 문항 이름(예: "유형 003 유제"). 비면 "n번"
 
   worksheet    Worksheet          @relation(fields: [worksheetId], references: [id], onDelete: Cascade)
   itemTags     WorksheetItemTag[]

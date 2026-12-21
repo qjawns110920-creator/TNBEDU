@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS "Assignment" (
     "assessmentId" TEXT NOT NULL,
     "title" TEXT NOT NULL,
     "studentIds" TEXT,
+    "isBook" BOOLEAN NOT NULL DEFAULT false,
     "assignedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "dueAt" DATETIME,
     "active" BOOLEAN NOT NULL DEFAULT true,
@@ -238,6 +239,7 @@ CREATE TABLE IF NOT EXISTS "Worksheet" (
     "fileUrl" TEXT,
     "itemCount" INTEGER NOT NULL DEFAULT 0,
     "isPlacement" BOOLEAN NOT NULL DEFAULT false,
+    "isBook" BOOLEAN NOT NULL DEFAULT false,
     "category" TEXT,
     "createdById" TEXT,
     "deletedAt" DATETIME,
@@ -298,6 +300,9 @@ CREATE TABLE IF NOT EXISTS "WorksheetItem" (
     "choicesCount" INTEGER,
     "mathProblemId" TEXT,
     "clinicOf" TEXT,
+    "page" INTEGER,
+    "section" TEXT,
+    "label" TEXT,
     CONSTRAINT "WorksheetItem_worksheetId_fkey" FOREIGN KEY ("worksheetId") REFERENCES "Worksheet" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 

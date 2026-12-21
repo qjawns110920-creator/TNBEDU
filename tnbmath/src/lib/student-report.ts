@@ -61,6 +61,7 @@ export async function loadStudentReports(studentIds: string[], period: Period): 
     const asgs = await prisma.assignment.findMany({
       where: {
         classId: { in: classIds },
+        isBook: false, // 교재는 다 채점해야 반영되므로 숙제 목록에서 뺀다
         OR: [{ assignedAt: { gte: start, lt: end } }, { dueAt: { gte: start, lt: end } }],
       },
       include: { submissions: { where: { studentId: id }, orderBy: { submittedAt: "desc" }, take: 1 } },

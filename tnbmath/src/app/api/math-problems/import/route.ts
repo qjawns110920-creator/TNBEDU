@@ -13,18 +13,20 @@ import { fitAnswer } from "@/lib/math-answer-fill";
 //    한 번에 한 문항(요청 크기 4.5MB 제한). 같은 문제가 이미 있으면 넣지 않는다(다시 올려도 두 번 안 들어감).
 const MAX_CHECK = 500;
 
-// 같은 문제 찾기: 비교 글자가 같거나, 출처와 번호가 같은 문제
+// 같은 문제 찾기: 비교 글자가 같거나, 출처·쪽·번호가 같은 문제.
+// 쪽을 함께 보는 까닭: 교재는 쪽(단원)마다 번호가 1번부터 다시 시작한다(쪽이 없는 기출은 출처+번호 그대로).
+const numKey = (source: string | null, page: number | null, number: number | null) => `${source}|${page ?? ""}|${number}`;
 async function findExisting(items: ImportItem[]): Promise<(string | null)[]> {
   const keys = items.map((it) => duplicateKey(it.problemLatex));
   const sources = [...new Set(items.map((it) => it.source))];
-  const select = { id: true, dupKey: true, source: true, number: true } as const;
+  const select = { id: true, dupKey: true, source: true, number: true, sourcePage: true } as const;
   const [byKey, bySource] = await Promise.all([
     prisma.mathProblem.findMany({ where: { dupKey: { in: [...new Set(keys)] } }, select }),
     prisma.mathProblem.findMany({ where: { source: { in: sources }, number: { not: null } }, select }),
   ]);
   const keyMap = new Map(byKey.map((p) => [p.dupKey, p.id]));
-  const numMap = new Map(bySource.map((p) => [`${p.source}|${p.number}`, p.id]));
-  return items.map((it, i) => keyMap.get(keys[i]) ?? (it.number != null ? numMap.get(`${it.source}|${it.number}`) : undefined) ?? null);
+  const numMap = new Map(bySource.map((p) => [numKey(p.source, p.sourcePage, p.number), p.id]));
+  return items.map((it, i) => keyMap.get(keys[i]) ?? (it.number != null ? numMap.get(numKey(it.source, it.page, it.number)) : undefined) ?? null);
 }
 
 export async function POST(request: NextRequest) {

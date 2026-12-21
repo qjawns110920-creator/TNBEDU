@@ -15,7 +15,8 @@ export async function GET(request: NextRequest) {
   if (classIds.length === 0) return NextResponse.json({ assignments: [] });
 
   const assignments = await prisma.assignment.findMany({
-    where: { classId: { in: classIds }, active: true },
+    // 교재는 숙제 목록이 아니라 교재 탭(/api/student/textbooks)에 나온다
+    where: { classId: { in: classIds }, active: true, isBook: false },
     include: {
       assessment: { select: { id: true, subject: true, type: true, title: true } },
       class: { select: { id: true, name: true } },
