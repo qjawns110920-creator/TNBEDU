@@ -94,9 +94,9 @@ export function parsePrintedAnswers(raw: unknown): PrintedAnswer[] {
   return out.sort((a, b) => a.number - b.number);
 }
 
-// 문제 본문에 맞는 모양으로(객관식이면 ①~⑤)
-export function fitAnswer(answer: string, problemLatex: string): string {
-  return normalizeAnswer(answerText(answer), detectChoicesCount(problemLatex));
+// 문제 본문에 맞는 모양으로(객관식이면 ①~⑤). keepAll이면 정답 여러 개("④, ⑤")를 모두 남긴다("④⑤")
+export function fitAnswer(answer: string, problemLatex: string, keepAll = false): string {
+  return normalizeAnswer(answerText(answer), detectChoicesCount(problemLatex), keepAll);
 }
 
 export interface PrintedHit {

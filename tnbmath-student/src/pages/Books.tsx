@@ -209,6 +209,7 @@ function PageView({
           >
             <div className="flex items-center gap-2">
               <span className="text-sm font-semibold text-gray-800">{it.label}</span>
+              {it.state === "none" && (it.multi ?? 1) > 1 && <span className="text-xs text-blue-600">정답 {it.multi}개 · 모두 고르기</span>}
               {it.state === "O" && <span className="text-sm text-green-600">○ 정답</span>}
               {it.state === "X" && <span className="text-sm text-red-500">✕ 오답</span>}
               {it.state === "review" && <span className="text-sm text-amber-700">선생님 확인 중</span>}
@@ -217,11 +218,15 @@ function PageView({
               it.choicesCount ? (
                 <div className="flex gap-2 flex-wrap justify-center">
                   {CIRCLE.slice(0, it.choicesCount).map((label) => {
-                    const on = selected[it.itemId] === label;
+                    const cur = selected[it.itemId] ?? "";
+                    const multi = (it.multi ?? 1) > 1;
+                    const on = multi ? cur.includes(label) : cur === label;
+                    // 정답 여러 개: 누를 때마다 넣고 빼기(번호 순서로 "④⑤"). 하나: 그것만
+                    const next = multi ? CIRCLE.filter((c) => (c === label ? !on : cur.includes(c))).join("") : on ? "" : label;
                     return (
                       <button
                         key={label}
-                        onClick={() => setSelected((p) => ({ ...p, [it.itemId]: on ? "" : label }))}
+                        onClick={() => setSelected((p) => ({ ...p, [it.itemId]: next }))}
                         className={`w-10 h-10 rounded-full text-base font-bold ${on ? "bg-[#245B3E] text-white" : "bg-gray-100 text-gray-500"}`}
                         aria-label={`${it.label} ${label}`}
                         aria-pressed={on}

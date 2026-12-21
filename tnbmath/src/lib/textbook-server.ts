@@ -4,7 +4,7 @@ import type { SessionPayload } from "@/lib/auth";
 import { canAccessClass } from "@/lib/api-auth";
 import { isTarget } from "@/lib/assignment-targets";
 import { notifyStudentIds } from "@/lib/notify";
-import { detectChoicesCount, answerFromStoredValue } from "@/lib/math-worksheet";
+import { detectChoicesCount, answerFromStoredValue, choiceSet, sameChoices } from "@/lib/math-worksheet";
 import { createBankWorksheet } from "@/lib/worksheet-create";
 import { staffStudent } from "@/lib/wrong-clinic-server";
 import { buildMetas, loadAssignment, type AssignmentWithItems } from "@/lib/submission-grade";
@@ -45,7 +45,7 @@ export async function listBooks() {
 export async function createBook(input: { source: string; title: string; grade: string | null; createdById: string }) {
   const problems = await prisma.mathProblem.findMany({
     where: { source: input.source, sourceType: BOOK_SOURCE_TYPE },
-    select: { id: true, sourcePage: true, number: true, unit: true, answer: true, problemLatex: true, grade: true, createdAt: true },
+    select: { id: true, sourcePage: true, number: true, label: true, unit: true, answer: true, problemLatex: true, grade: true, createdAt: true },
   });
   if (!problems.length) return { error: "이 출처의 교재 문제가 문제은행에 없어요" };
   const plan = planBook(problems);
@@ -68,7 +68,7 @@ export async function createBook(input: { source: string; title: string; grade: 
           const choicesCount = detectChoicesCount(latex);
           return {
             number: i + 1,
-            answer: answerFromStoredValue(it.answer, choicesCount, latex),
+            answer: answerFromStoredValue(it.answer, choicesCount, latex, true), // 정답 여러 개도 모두
             points: 1, // 교재는 문항마다 1점(맞힌 수 = 점수)
             choicesCount,
             mathProblemId: it.mathProblemId,
@@ -174,6 +174,7 @@ export interface BookViewItem {
   page: number;
   correct: string;
   choicesCount: number | null;
+  multi: number; // 객관식 정답 개수(2 이상이면 여러 개 고르기)
   selected: string;
   state: ItemState;
   problemId: string | null;
@@ -196,6 +197,7 @@ export function buildBookView(assignment: AssignmentWithItems, answers: LatestAn
         page: it.page ?? 0,
         correct: it.answer,
         choicesCount: it.choicesCount,
+        multi: it.choicesCount ? Math.max(1, choiceSet(it.answer).length) : 0,
         selected: a?.selected ?? "",
         state: stateOf(a),
         problemId: it.mathProblemId,
@@ -263,7 +265,9 @@ export async function submitBookPage(assignment: AssignmentWithItems, studentId:
   for (const it of todo) {
     const meta = metaByRef.get(it.id)!;
     const selected = given.get(it.id)!;
-    const grade = meta.choice ? (isAnswerCorrect(selected, meta.correct) ? "correct" : "wrong") : gradeFreeAnswer(selected, meta.correct);
+    const multi = meta.choice && choiceSet(meta.correct ?? "").length > 1;
+    const choiceOk = multi ? sameChoices(selected, meta.correct ?? "") : isAnswerCorrect(selected, meta.correct);
+    const grade = meta.choice ? (choiceOk ? "correct" : "wrong") : gradeFreeAnswer(selected, meta.correct);
     const isCorrect = grade === "correct";
     const needsReview = grade === "review";
     const data = { selected, isCorrect, points: isCorrect ? meta.maxPoints : 0, needsReview, feedback: needsReview ? "선생님 확인 필요" : null };

@@ -222,6 +222,7 @@ model MathProblem {
   unit         String?  // 단원/테마
   difficulty   String?  // 하|중|상|킬러
   number       Int?     // 원본 내 문항 번호
+  label        String?  // 교재에 적힌 문항 이름(예: "001-1 (2)"). 교재 탭에 이 이름으로 보인다
   problemLatex String   // 문제 본문(LaTeX/텍스트)
   answer       String?  // 정답
   answerLatex  String?

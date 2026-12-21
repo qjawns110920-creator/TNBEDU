@@ -307,7 +307,7 @@ export default function BookPanel({ studentId }: { studentId: string }) {
                 return (
                   <li key={it.refId} className={`border-b border-gray-100 ${it.state === "O" ? "bg-sky-50/60" : it.state === "X" ? "bg-rose-50/60" : ""}`}>
                     <div className="flex items-center gap-3 px-4 py-3">
-                      <span className="w-20 shrink-0 text-sm text-gray-500 truncate" title={it.label}>
+                      <span className="w-32 shrink-0 text-sm text-gray-500 leading-tight break-keep" title={it.label}>
                         {it.label}
                       </span>
                       <div className="flex-1 min-w-0">

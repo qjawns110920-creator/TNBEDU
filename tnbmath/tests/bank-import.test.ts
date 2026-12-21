@@ -68,3 +68,12 @@ describe("문제 묶음 한 문항 검사", () => {
     expect(r.ok && r.item.sourceType).toBe("기출");
   });
 });
+
+describe("교재 번호(label)", () => {
+  it("label을 받아 40자까지 남긴다", () => {
+    const r = checkImportItem({ ...base, label: " 001-1 (2) " });
+    expect(r.ok && r.item.label).toBe("001-1 (2)");
+    const n = checkImportItem({ ...base });
+    expect(n.ok && n.item.label).toBe(null);
+  });
+});

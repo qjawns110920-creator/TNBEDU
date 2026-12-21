@@ -54,10 +54,11 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
       'ALTER TABLE "MathProblem" ADD COLUMN "variantCheck" TEXT',
       'ALTER TABLE "MathProblem" ADD COLUMN "answerSource" TEXT',
       'ALTER TABLE "MathProblem" ADD COLUMN "figureSpec" TEXT',
+      'ALTER TABLE "MathProblem" ADD COLUMN "label" TEXT',
     ]);
   });
   it("이미 있으면 아무것도 안 한다(두 번 실행해도 안전)", () => {
-    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck", "answerSource", "figureSpec"] })).toEqual([]);
+    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck", "answerSource", "figureSpec", "label"] })).toEqual([]);
     expect(planAddColumns({ WorksheetItem: ["id", "clinicOf", "page", "section", "label"] })).toEqual([]);
     expect(planAddColumns({ WorksheetItem: ["id", "page", "section", "label"] })).toEqual(['ALTER TABLE "WorksheetItem" ADD COLUMN "clinicOf" TEXT']);
   });
