@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/api-auth";
 import { createBook, listBooks, listBookSources } from "@/lib/textbook-server";
+import { libraryBooks } from "@/lib/textbook-library";
 
 // 교재 목록 + 교재로 만들 수 있는 출처(문제은행의 '교재' 문제)
-export async function GET() {
+// ?library=1 → 수업 준비 → 교재 목록(받은 학생 수·해설강의 수), &trash=1 이면 지운 교재
+export async function GET(request: NextRequest) {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+  const sp = request.nextUrl.searchParams;
+  if (sp.get("library")) {
+    const [books, trash, sources] = await Promise.all([libraryBooks(staff), libraryBooks(staff, true), listBookSources()]);
+    return NextResponse.json({ books, trash, sources });
+  }
   const [books, sources] = await Promise.all([listBooks(), listBookSources()]);
   return NextResponse.json({ books, sources });
 }

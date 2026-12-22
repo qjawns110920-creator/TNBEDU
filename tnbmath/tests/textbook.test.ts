@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookPages, bookSections, itemLabel, pageLabel, pageProgress, planBook, progressText, wrongSheetTitle } from "@/lib/textbook";
+import { bookPages, bookSections, itemLabel, pageLabel, pageProgress, planBook, progressText, wrongSheetTitle, parseBookEdit, trashBlockedReason, lecturesPerPage } from "@/lib/textbook";
 
 const it_ = (id: string, number: number, page: number | null, section: string | null, label: string | null = null) => ({ id, number, page, section, label });
 
@@ -73,5 +73,30 @@ describe("planBook 교재 번호", () => {
       { id: "b", sourcePage: 10, number: 1, label: null, unit: "제곱근", answer: "4" },
     ]);
     expect(plan.items.map((i) => i.label)).toEqual(["1번", "001-1 (2)"]);
+  });
+});
+
+describe("수업 준비 → 교재", () => {
+  it("이름·학년 고치기: 보낸 것만, 빈 이름은 거절, 빈 학년은 지우기", () => {
+    expect(parseBookEdit({ title: "  LOGIN 3-1  " })).toEqual({ title: "LOGIN 3-1" });
+    expect(parseBookEdit({ grade: "" })).toEqual({ grade: null });
+    expect(parseBookEdit({ title: "가", grade: " 중3 " })).toEqual({ title: "가", grade: "중3" });
+    expect(parseBookEdit({ title: "   " })).toEqual({ error: "교재 이름을 적어 주세요" });
+    expect(parseBookEdit({ grade: 3 })).toEqual({ error: "학년이 올바르지 않아요" });
+    expect(parseBookEdit({})).toEqual({ error: "고칠 내용이 없어요" });
+    expect(parseBookEdit(null)).toEqual({ error: "고칠 내용이 없어요" });
+    expect((parseBookEdit({ title: "x".repeat(200) }) as { title: string }).title).toHaveLength(120);
+  });
+  it("학생에게 나간 교재는 지우지 않는다", () => {
+    expect(trashBlockedReason(0)).toBeNull();
+    expect(trashBlockedReason(3)).toContain("3명에게 나간 교재");
+  });
+  it("쪽마다 해설강의 수", () => {
+    const pages = [
+      { page: 7, items: [{ problemId: "a" }, { problemId: "b" }, { problemId: null }] },
+      { page: 8, items: [{ problemId: "c" }] },
+    ];
+    expect(lecturesPerPage(pages, (id) => id !== "b")).toEqual({ 7: 1, 8: 1 });
+    expect(lecturesPerPage(pages, () => false)).toEqual({ 7: 0, 8: 0 });
   });
 });
