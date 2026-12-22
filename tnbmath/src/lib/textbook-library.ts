@@ -1,11 +1,19 @@
 // 수업 준비 → 교재: 학생 없이 교재 한 권을 다루는 부분(서버 전용).
 // 목록(받은 학생 수·해설강의 수), 한 권 보기, 이름 바꾸기·지우기·되살리기, 받은 학생과 진도.
 import { prisma } from "@/lib/db";
+import { findInBatches } from "@/lib/db-batch";
 import type { SessionPayload } from "@/lib/auth";
 import { classScopeWhere } from "@/lib/api-auth";
 import { parseTargetIds } from "@/lib/assignment-targets";
 import { latestAnswers, stateOf, buildItemsView } from "@/lib/textbook-server";
 import { lecturesPerPage, pageProgress, trashBlockedReason } from "@/lib/textbook";
+
+// 해설강의가 붙은 문제 전부(문제 id → 영상 id). 교재 문제 수천 개를 `id in`으로 묻지 않으려고
+// 붙은 쪽(보통 훨씬 적다)을 통째로 받아 맞춰 본다(운영 DB는 한 번에 넘길 값 개수가 작다)
+async function lecturedProblems(): Promise<Map<string, string>> {
+  const rows = await prisma.mathProblem.findMany({ where: { lectureVideoId: { not: null } }, select: { id: true, lectureVideoId: true } });
+  return new Map(rows.map((r) => [r.id, r.lectureVideoId!]));
+}
 
 const ITEM_SELECT = { id: true, number: true, page: true, section: true, label: true, answer: true, choicesCount: true, mathProblemId: true } as const;
 
@@ -41,10 +49,7 @@ export async function libraryBooks(staff: SessionPayload, trash = false) {
     orderBy: trash ? { deletedAt: "desc" } : { createdAt: "desc" },
     select: { id: true, title: true, grade: true, source: true, itemCount: true, createdAt: true, deletedAt: true, items: { select: { page: true, mathProblemId: true } } },
   });
-  const pids = [...new Set(books.flatMap((b) => b.items.map((i) => i.mathProblemId)).filter((x): x is string => !!x))];
-  const withLecture = new Set(
-    pids.length ? (await prisma.mathProblem.findMany({ where: { id: { in: pids }, lectureVideoId: { not: null } }, select: { id: true } })).map((p) => p.id) : []
-  );
+  const withLecture = await lecturedProblems();
   const asgs = await bookAssignments(books.map((b) => b.id), staff);
   return books.map((b) => ({
     id: b.id,
@@ -70,13 +75,9 @@ export async function libraryBook(id: string) {
   if (!book) return null;
   const items = await prisma.worksheetItem.findMany({ where: { worksheetId: id }, select: ITEM_SELECT, orderBy: { number: "asc" } });
   const { sections } = buildItemsView(items, []);
-  const pids = [...new Set(items.map((i) => i.mathProblemId).filter((x): x is string => !!x))];
-  const lectures = new Map(
-    pids.length
-      ? (await prisma.mathProblem.findMany({ where: { id: { in: pids }, lectureVideoId: { not: null } }, select: { id: true, lectureVideoId: true } })).map((p) => [p.id, p.lectureVideoId!])
-      : []
-  );
-  const perPage = lecturesPerPage(sections.flatMap((s) => s.pages), (pid) => lectures.has(pid));
+  const all = await lecturedProblems();
+  const perPage = lecturesPerPage(sections.flatMap((s) => s.pages), (pid) => all.has(pid));
+  const lectureCount = new Set(items.map((i) => i.mathProblemId).filter((pid): pid is string => !!pid && all.has(pid))).size;
   return {
     book,
     sections: sections.map((s) => ({
@@ -87,7 +88,7 @@ export async function libraryBook(id: string) {
         items: p.items.map((i) => ({ refId: i.refId, label: i.label, correct: i.correct, choicesCount: i.choicesCount, multi: i.multi, problemId: i.problemId })),
       })),
     })),
-    lectureCount: lectures.size,
+    lectureCount,
   };
 }
 
@@ -139,7 +140,12 @@ export async function libraryBookStudents(staff: SessionPayload, id: string) {
   const itemIds = (await prisma.worksheetItem.findMany({ where: { worksheetId: id }, select: { id: true } })).map((i) => i.id);
   const pairs = asgs.flatMap((a) => a.studentIds.map((sid) => ({ sid, a })));
   const profiles = new Map(
-    (await prisma.studentProfile.findMany({ where: { id: { in: [...new Set(pairs.map((p) => p.sid))] } }, select: { id: true, name: true, grade: true } })).map((p) => [p.id, p])
+    (
+      await findInBatches(
+        pairs.map((p) => p.sid),
+        (chunk) => prisma.studentProfile.findMany({ where: { id: { in: chunk } }, select: { id: true, name: true, grade: true } })
+      )
+    ).map((p) => [p.id, p])
   );
   const out = [];
   for (const { sid, a } of pairs) {
