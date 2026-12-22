@@ -45,9 +45,9 @@ interface BookView {
 }
 type Problem = CardProblem & { solution: string | null };
 
-export default function BookPanel({ studentId }: { studentId: string }) {
+export default function BookPanel({ studentId, initialBookId }: { studentId: string; initialBookId?: string }) {
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [bookId, setBookId] = useState<string>(""); // 고른 교재(assignmentId)
+  const [bookId, setBookId] = useState<string>(initialBookId ?? ""); // 고른 교재(assignmentId). 수업 준비 → 교재에서 오면 그 교재부터
   const [view, setView] = useState<BookView | null>(null);
   const [page, setPage] = useState<number | null>(null);
   const [checked, setChecked] = useState<Set<number>>(new Set());
