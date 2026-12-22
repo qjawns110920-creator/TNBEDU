@@ -242,6 +242,7 @@ model MathProblem {
   variantOfId   String? // AI 변형 문제면 원본 문제 id(원본을 지워도 변형은 남는다)
   variantKind   String? // number(숫자 변형) | structure(구조 변형)
   variantCheck  String? // 저장할 때의 정답 확인 결과: verified | unverifiable | edited(선생님이 고침)
+  lectureVideoId String? // 해설강의 영상(Video.id). 영상 하나를 여러 문제에 붙일 수 있다. 관계 대신 글자 칸: 운영 DB에는 칸만 덧붙이므로(영상을 지울 때 코드에서 비운다)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -250,6 +251,7 @@ model MathProblem {
   @@index([typeCode])
   @@index([dupKey])
   @@index([source])
+  @@index([lectureVideoId])
 
   favorites ProblemFavorite[]
 }
@@ -277,6 +279,7 @@ model Video {
   provider    String   @default("url") // "url" | "cloudflare" | "mux" | "vimeo"
   url         String   // 재생 URL(HLS .m3u8 또는 mp4) 또는 playbackId
   durationSec Int?
+  purpose     String?  // "lecture"=문제 해설강의(영상 목록 화면에는 안 나온다). 비면 보통 영상
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

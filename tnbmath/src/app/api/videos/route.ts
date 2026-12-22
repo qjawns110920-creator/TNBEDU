@@ -21,7 +21,9 @@ export async function GET() {
   const staff = await requireStaff();
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
 
+  // 문제 해설강의 영상은 영상 목록에 안 보인다(문제에 붙어서 보인다)
   const videos = await prisma.video.findMany({
+    where: { OR: [{ purpose: null }, { purpose: { not: "lecture" } }] },
     include: {
       _count: { select: { assignments: true, watchProgress: true } },
     },

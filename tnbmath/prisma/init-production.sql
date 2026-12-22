@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS "MathProblem" (
     "variantOfId" TEXT,
     "variantKind" TEXT,
     "variantCheck" TEXT,
+    "lectureVideoId" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 );
@@ -203,6 +204,7 @@ CREATE TABLE IF NOT EXISTS "Video" (
     "provider" TEXT NOT NULL DEFAULT 'url',
     "url" TEXT NOT NULL,
     "durationSec" INTEGER,
+    "purpose" TEXT,
     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" DATETIME NOT NULL
 );
@@ -505,6 +507,9 @@ CREATE INDEX IF NOT EXISTS "MathProblem_dupKey_idx" ON "MathProblem"("dupKey");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "MathProblem_source_idx" ON "MathProblem"("source");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "MathProblem_lectureVideoId_idx" ON "MathProblem"("lectureVideoId");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "ProblemFavorite_problemId_idx" ON "ProblemFavorite"("problemId");

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getStudentFromRequest } from "@/lib/student-auth";
+import { studentMayWatchLecture } from "@/lib/lecture-video-server";
 
 // 시청 진도 저장. [id] = videoId. body: { positionSec, percent, completed? }
 export async function POST(
@@ -21,7 +22,8 @@ export async function POST(
   const assigned = await prisma.videoAssignment.findFirst({
     where: { videoId: id, classId: { in: classIds } },
   });
-  if (!assigned) {
+  // 반에 노출된 영상이 아니면, 그 학생이 볼 수 있는 해설강의인지 본다
+  if (!assigned && !(await studentMayWatchLecture(student.studentId, id))) {
     return NextResponse.json({ error: "접근할 수 없는 영상입니다" }, { status: 403 });
   }
 

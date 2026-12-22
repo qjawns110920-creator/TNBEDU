@@ -17,6 +17,7 @@ import GradeBulkCheck from "@/components/math/GradeBulkCheck";
 import MathProblemEditor from "@/components/math/MathProblemEditor";
 import FigureRedrawPanel, { svgDataUrl, type RedrawStatus } from "@/components/math/FigureRedrawPanel";
 import MathTypePicker from "@/components/math/MathTypePicker";
+import LectureDialog from "@/components/lecture/LectureDialog";
 import { cropToJpeg, figureToJpeg, locateFigureOnPage, openPages, pageToJpeg, type EncodedImage } from "@/lib/page-images";
 import { FIGURE_ISSUE_TEXT, type FigureIssue } from "@/lib/figure-trim";
 import { hiddenFromStudents, SOURCE_TYPES } from "@/lib/content-policy";
@@ -43,6 +44,8 @@ interface MathProblem {
   variantOfId: string | null; // AI 변형 문제면 원본 id
   variantKind: string | null;
   variantCheck: string | null;
+  lectureVideoId?: string | null; // 해설강의 영상(Video.id)
+  label?: string | null; // 교재에 적힌 문항 이름
 }
 
 // AI가 새로 그린 그림(확인 목록용, 아직 저장 전)
@@ -232,6 +235,7 @@ export default function MathBankPage() {
   const [gradeCheck, setGradeCheck] = useState(false);
   const [draftCropping, setDraftCropping] = useState<string | null>(null); // 저장 전 그림 다시 자르기(확인 목록 key)
   const [editing, setEditing] = useState<MathProblem | null>(null);
+  const [lectureFor, setLectureFor] = useState<MathProblem | null>(null); // 해설강의 창을 연 문제
   // 저장된 문제의 그림 다시 그리기 진행 상태
   const [bankRedraw, setBankRedraw] = useState<Record<string, { status: RedrawStatus; error: string | null }>>({});
 
@@ -1064,6 +1068,13 @@ export default function MathBankPage() {
                         <button onClick={() => setEditing(p)} className="text-emerald-700 hover:text-emerald-900">
                           고치기
                         </button>
+                        <button
+                          onClick={() => setLectureFor(p)}
+                          className={p.lectureVideoId ? "text-sky-700 font-semibold hover:text-sky-900" : "text-gray-500 hover:text-gray-800"}
+                          title={p.lectureVideoId ? "붙은 해설강의를 보거나 바꿔요" : "이 문제에 해설강의 영상을 넣어요"}
+                        >
+                          {p.lectureVideoId ? "▶ 해설강의" : "해설강의 넣기"}
+                        </button>
                         {(() => {
                           const can = canMakeVariant(p);
                           return (
@@ -1193,6 +1204,14 @@ export default function MathBankPage() {
         </div>
       )}
 
+      {lectureFor && (
+        <LectureDialog
+          problemId={lectureFor.id}
+          title={[lectureFor.source, lectureFor.sourcePage ? `${lectureFor.sourcePage}쪽` : "", lectureFor.label || (lectureFor.number ? `${lectureFor.number}번` : "")].filter(Boolean).join(" ")}
+          onClose={() => setLectureFor(null)}
+          onChanged={(v) => setProblems((list) => list.map((x) => (x.id === lectureFor.id ? { ...x, lectureVideoId: v } : x)))}
+        />
+      )}
       {editing && (
         <MathProblemEditor problem={editing} units={facets.units} onClose={() => setEditing(null)} onSaved={load} />
       )}

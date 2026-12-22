@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireStaff } from "@/lib/api-auth";
+import { clearLectureLinks } from "@/lib/lecture-video-server";
 
 // 영상 상세: 노출 반 + 학생 시청 진도
 export async function GET(
@@ -37,6 +38,7 @@ export async function DELETE(
   if (!staff) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
 
   const { id } = await params;
+  await clearLectureLinks(id); // 이 영상을 해설강의로 붙인 문제들을 비운다
   await prisma.video.delete({ where: { id } });
   return NextResponse.json({ success: true });
 }

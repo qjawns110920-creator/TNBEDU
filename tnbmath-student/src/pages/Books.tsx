@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import MathText from "../components/MathText";
 import MathAnswerInput from "../components/MathAnswerInput";
 import { answerDisplay } from "../lib/math-preview";
+import LectureButton, { useLectures } from "../components/LectureButton";
 import { getBook, getBooks, submitBookPage, type BookDetail, type BookPage, type BookProgress, type BookRow } from "../lib/api";
 
 // 교재: 종이 교재로 풀고, 쪽마다 답을 내면 바로 채점된다(문제 내용은 보이지 않고 번호만).
@@ -163,6 +164,8 @@ function PageView({
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState("");
   const answered = open.filter((it) => (selected[it.itemId] ?? "").trim()).length;
+  // 해설강의: 답을 낸 문항만 물어본다(서버도 같은 규칙으로 거른다)
+  const lectures = useLectures(page.items.filter((it) => it.state !== "none").map((it) => it.itemId));
 
   async function submit() {
     if (answered < open.length && !confirm(`답을 안 적은 문제가 ${open.length - answered}개 있어요. 적은 답만 낼까요? (안 적은 문제는 나중에 낼 수 있어요)`)) return;
@@ -213,6 +216,8 @@ function PageView({
               {it.state === "O" && <span className="text-sm text-green-600">○ 정답</span>}
               {it.state === "X" && <span className="text-sm text-red-500">✕ 오답</span>}
               {it.state === "review" && <span className="text-sm text-amber-700">선생님 확인 중</span>}
+              <span className="ml-auto" />
+              <LectureButton lecture={lectures[it.itemId]} label={`${pageLabel(page.page)} ${it.label}`} />
             </div>
             {it.state === "none" ? (
               it.choicesCount ? (
