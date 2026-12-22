@@ -71,7 +71,12 @@ async function addMissingColumns() {
   });
   for (const s of planAddColumns(existing)) {
     console.log(`DB에 새 칸을 덧붙입니다: ${s}`);
-    await prisma.$executeRawUnsafe(s);
+    try {
+      await prisma.$executeRawUnsafe(s);
+    } catch (e) {
+      // 서버 여러 대가 동시에 켜지면 다른 쪽이 먼저 덧붙였을 수 있다 → 이미 있으면 괜찮다
+      if (!/duplicate column name/i.test(String(e))) throw e;
+    }
   }
 }
 

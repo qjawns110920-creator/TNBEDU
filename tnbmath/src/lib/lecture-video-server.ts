@@ -1,5 +1,6 @@
 // 문제 해설강의 — DB를 쓰는 부분. 규칙은 lecture-video.ts
 import { prisma } from "@/lib/db";
+import { findInBatches } from "@/lib/db-batch";
 import { isR2Configured, presignGet } from "@/lib/r2";
 import { LECTURE_PURPOSE, defaultLectureTitle, studentMaySee, type LectureInput } from "@/lib/lecture-video";
 
@@ -95,10 +96,9 @@ export async function bulkLectures(plan: { attach: { problemId: string; url: str
 // 선생님 화면 목록용: 문제 id들 → 영상 있음 여부(재생 주소는 누를 때 받는다)
 export async function lectureFlags(problemIds: string[]): Promise<Record<string, string>> {
   if (!problemIds.length) return {};
-  const rows = await prisma.mathProblem.findMany({
-    where: { id: { in: problemIds }, lectureVideoId: { not: null } },
-    select: { id: true, lectureVideoId: true },
-  });
+  const rows = await findInBatches(problemIds, (chunk) =>
+    prisma.mathProblem.findMany({ where: { id: { in: chunk }, lectureVideoId: { not: null } }, select: { id: true, lectureVideoId: true } })
+  );
   return Object.fromEntries(rows.map((r) => [r.id, r.lectureVideoId!]));
 }
 
@@ -146,18 +146,19 @@ export async function clearLectureLinks(videoId: string) {
 export async function studentLectures(studentId: string, itemIds: string[]): Promise<Record<string, LectureView>> {
   const ids = [...new Set(itemIds)].slice(0, 500);
   if (!ids.length) return {};
-  const answers = await prisma.answer.findMany({
-    where: { refType: "worksheet_item", refId: { in: ids }, submission: { studentId } },
-    select: { refId: true, submission: { select: { status: true } } },
-  });
+  const answers = await findInBatches(ids, (chunk) =>
+    prisma.answer.findMany({
+      where: { refType: "worksheet_item", refId: { in: chunk }, submission: { studentId } },
+      select: { refId: true, submission: { select: { status: true } } },
+    })
+  );
   const statuses = new Map<string, string[]>();
   for (const a of answers) statuses.set(a.refId, [...(statuses.get(a.refId) ?? []), a.submission.status]);
   const okItems = ids.filter((id) => studentMaySee(statuses.get(id) ?? []));
   if (!okItems.length) return {};
-  const items = await prisma.worksheetItem.findMany({
-    where: { id: { in: okItems }, mathProblemId: { not: null } },
-    select: { id: true, mathProblemId: true },
-  });
+  const items = await findInBatches(okItems, (chunk) =>
+    prisma.worksheetItem.findMany({ where: { id: { in: chunk }, mathProblemId: { not: null } }, select: { id: true, mathProblemId: true } })
+  );
   const flags = await lectureFlags(items.map((i) => i.mathProblemId!));
   const videoIds = [...new Set(Object.values(flags))];
   if (!videoIds.length) return {};
@@ -181,12 +182,19 @@ export async function studentLectures(studentId: string, itemIds: string[]): Pro
 export async function studentMayWatchLecture(studentId: string, videoId: string): Promise<boolean> {
   const problems = await prisma.mathProblem.findMany({ where: { lectureVideoId: videoId }, select: { id: true }, take: 3000 });
   if (!problems.length) return false;
-  const items = await prisma.worksheetItem.findMany({ where: { mathProblemId: { in: problems.map((p) => p.id) } }, select: { id: true }, take: 5000 });
+  const items = await findInBatches(
+    problems.map((p) => p.id),
+    (chunk) => prisma.worksheetItem.findMany({ where: { mathProblemId: { in: chunk } }, select: { id: true } })
+  );
   if (!items.length) return false;
-  const answers = await prisma.answer.findMany({
-    where: { refType: "worksheet_item", refId: { in: items.map((i) => i.id) }, submission: { studentId } },
-    select: { submission: { select: { status: true } } },
-    take: 50,
-  });
+  const answers = await findInBatches(
+    items.map((i) => i.id),
+    (chunk) =>
+      prisma.answer.findMany({
+        where: { refType: "worksheet_item", refId: { in: chunk }, submission: { studentId } },
+        select: { submission: { select: { status: true } } },
+        take: 50,
+      })
+  );
   return studentMaySee(answers.map((a) => a.submission.status));
 }
