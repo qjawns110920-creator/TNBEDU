@@ -7,6 +7,7 @@ import MathText from "@/components/MathText";
 import { answerDisplay } from "@/lib/math-preview";
 import ProblemCard, { type CardProblem } from "@/components/math/ProblemCard";
 import { gradeLabel, type Mark } from "@/lib/teacher-marks";
+import LectureButton, { useLectureFlags } from "@/components/lecture/LectureButton";
 
 interface Item {
   refId: string;
@@ -46,6 +47,7 @@ export default function GradePanel({
   const [openSol, setOpenSol] = useState<Set<string>>(new Set());
   const queue = useRef<Promise<unknown>>(Promise.resolve()); // 누른 순서대로 저장
   const changed = useRef(false);
+  const lectureFlags = useLectureFlags((view?.items ?? []).flatMap((it) => (it.problem ? [it.problem.id] : [])));
 
   useEffect(() => {
     let cancelled = false;
@@ -154,6 +156,9 @@ export default function GradePanel({
                   )}
                   {it.review && it.mark === null && <div className="text-xs mt-0.5 text-amber-700">확인 필요</div>}
                 </div>
+                {it.problem && (
+                  <LectureButton problemId={it.problem.id} has={!!lectureFlags.flags[it.problem.id]} title={`${it.number}번`} onChanged={(v) => lectureFlags.set(it.problem!.id, v)} />
+                )}
                 {it.problem && (
                   <button
                     onClick={() =>

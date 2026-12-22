@@ -9,6 +9,8 @@ import MathText from "@/components/MathText";
 import ProblemCard, { type CardProblem } from "@/components/math/ProblemCard";
 import { answerDisplay } from "@/lib/math-preview";
 import { pageLabel, pageProgress, progressText, type ItemState, type PageProgress } from "@/lib/textbook";
+import LectureButton, { useLectureFlags } from "@/components/lecture/LectureButton";
+import LectureBulkDialog from "@/components/lecture/LectureBulkDialog";
 
 interface BookRow {
   assignmentId: string;
@@ -103,6 +105,11 @@ export default function BookPanel({ studentId }: { studentId: string }) {
   const cur = pages.find((p) => p.page === page) ?? null;
   const curIndex = cur ? pages.indexOf(cur) : -1;
   const curSection = view?.sections.find((s) => s.pages.some((p) => p.page === page))?.title ?? "";
+  // 해설강의: 이 쪽 문항들의 ▶ 색과 '한꺼번에' 창
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [lectureReload, setLectureReload] = useState(0);
+  const lectureRows = useMemo(() => (cur?.items ?? []).filter((i) => i.problemId).map((i) => ({ problemId: i.problemId!, label: i.label })), [cur]);
+  const lectureFlags = useLectureFlags(lectureRows.map((r) => r.problemId), lectureReload);
 
   // 화면은 바로 바꾸고, 저장은 누른 순서대로
   function send(marks: { refId: string; mark: "O" | "X" | null }[]) {
@@ -288,6 +295,9 @@ export default function BookPanel({ studentId }: { studentId: string }) {
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-gray-200">
               <span className="text-xs text-gray-500">{saving > 0 ? "저장 중…" : "채점 기록은 누를 때마다 저장돼요."}</span>
               <span className="ml-auto" />
+              <button onClick={() => setBulkOpen(true)} disabled={!lectureRows.length} className={`${btn} border-sky-300 text-sky-700 bg-white`} title="이 쪽 문항들에 유튜브 해설강의 링크를 한꺼번에 넣어요">
+                ▶ 강의 일괄
+              </button>
               <button onClick={() => all(null)} disabled={!cur} className={`${btn} border-gray-300 text-gray-600 bg-white`}>
                 전체 취소
               </button>
@@ -321,6 +331,9 @@ export default function BookPanel({ studentId }: { studentId: string }) {
                         )}
                         {it.state === "review" && <div className="text-xs mt-0.5 text-amber-700">확인 필요</div>}
                       </div>
+                      {it.problemId && (
+                        <LectureButton problemId={it.problemId} has={!!lectureFlags.flags[it.problemId]} title={`${cur ? pageLabel(cur.page) : ""} ${it.label}`} onChanged={(v) => lectureFlags.set(it.problemId!, v)} />
+                      )}
                       {it.problemId && (
                         <button onClick={() => toggleSol(it)} aria-expanded={it.refId in openSol} className="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
                           {it.refId in openSol ? "접기" : "해설"}
@@ -379,6 +392,14 @@ export default function BookPanel({ studentId }: { studentId: string }) {
             </div>
           </div>
         </div>
+      )}
+      {bulkOpen && cur && (
+        <LectureBulkDialog
+          title={`${curSection} · ${pageLabel(cur.page)}`}
+          rows={lectureRows}
+          onClose={() => setBulkOpen(false)}
+          onSaved={() => setLectureReload((n) => n + 1)}
+        />
       )}
       {book && <p className="px-4 py-2 text-xs text-gray-400 border-t border-gray-100">채점 {book.marked}/{book.total}문항 · 다 채점하면 리포트·성취도에 들어가요. 틀린 문제는 바로 오답노트·오답 클리닉에 들어가요.</p>}
     </div>

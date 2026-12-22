@@ -101,6 +101,20 @@ export async function lectureFlags(problemIds: string[]): Promise<Record<string,
   return Object.fromEntries(rows.map((r) => [r.id, r.lectureVideoId!]));
 }
 
+// 쪽별 한꺼번에 화면용: 문제 id → 지금 붙은 영상(유튜브면 링크를 칸에 미리 채운다)
+export async function lectureDetails(problemIds: string[]) {
+  const flags = await lectureFlags(problemIds);
+  const ids = [...new Set(Object.values(flags))];
+  const videos = ids.length ? await prisma.video.findMany({ where: { id: { in: ids } }, select: videoSelect }) : [];
+  const byId = new Map(videos.map((v) => [v.id, v]));
+  const out: Record<string, { videoId: string; provider: string; url: string; title: string }> = {};
+  for (const [pid, vid] of Object.entries(flags)) {
+    const v = byId.get(vid);
+    if (v) out[pid] = { videoId: v.id, provider: v.provider, url: v.provider === "youtube" ? v.url : "", title: v.title };
+  }
+  return out;
+}
+
 // 고르기용: 이미 올린 해설강의 영상 목록(최근 것부터)
 export async function listLectureVideos(limit = 200) {
   return prisma.video.findMany({
