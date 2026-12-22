@@ -55,10 +55,11 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
       'ALTER TABLE "MathProblem" ADD COLUMN "answerSource" TEXT',
       'ALTER TABLE "MathProblem" ADD COLUMN "figureSpec" TEXT',
       'ALTER TABLE "MathProblem" ADD COLUMN "label" TEXT',
+      'ALTER TABLE "MathProblem" ADD COLUMN "lectureVideoId" TEXT',
     ]);
   });
   it("이미 있으면 아무것도 안 한다(두 번 실행해도 안전)", () => {
-    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck", "answerSource", "figureSpec", "label"] })).toEqual([]);
+    expect(planAddColumns({ MathProblem: ["id", "figureRedrawImageId", "useFigureRedraw", "variantOfId", "variantKind", "variantCheck", "answerSource", "figureSpec", "label", "lectureVideoId"] })).toEqual([]);
     expect(planAddColumns({ WorksheetItem: ["id", "clinicOf", "page", "section", "label"] })).toEqual([]);
     expect(planAddColumns({ WorksheetItem: ["id", "page", "section", "label"] })).toEqual(['ALTER TABLE "WorksheetItem" ADD COLUMN "clinicOf" TEXT']);
   });
@@ -77,6 +78,9 @@ describe("이미 있는 DB에 새 칸 덧붙이기", () => {
       'ALTER TABLE "WorksheetItem" ADD COLUMN "section" TEXT',
       'ALTER TABLE "WorksheetItem" ADD COLUMN "label" TEXT',
     ]);
+  });
+  it("해설강의: 문제의 영상 칸과 영상의 용도 칸을 덧붙인다", () => {
+    expect(planAddColumns({ Video: ["id", "url"] })).toEqual(['ALTER TABLE "Video" ADD COLUMN "purpose" TEXT']);
   });
   it("표가 없으면 건너뛴다", () => expect(planAddColumns({})).toEqual([]));
   it("목록의 칸은 schema에서 만든 첫 준비 문장과 모양이 같다", () => {
