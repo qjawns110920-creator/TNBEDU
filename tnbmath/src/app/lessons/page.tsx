@@ -191,7 +191,7 @@ function Lessons() {
                 ))}
               </div>
               {tab === "book" ? (
-                <BookPanel key={selected} studentId={selected} />
+                <BookPanel key={selected} studentId={selected} initialBookId={params.get("book") ?? undefined} />
               ) : tab === "types" ? (
                 <TypeAnalysis studentId={selected} />
               ) : tab === "clinic" ? (

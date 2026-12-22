@@ -142,3 +142,35 @@ export function wrongSheetTitle(bookTitle: string, pages: number[]): string {
   const range = ps.length === 0 ? "" : ps.length === 1 ? ` (${ps[0]}P)` : ` (${ps[0]}~${ps[ps.length - 1]}P)`;
   return `${bookTitle} 오답${range}`.slice(0, 120);
 }
+
+// ─── 수업 준비 → 교재(학생 없이 교재 한 권 다루기) ───
+
+// 이름·학년 고치기 입력 검사. 보낸 것만 바꾼다(학년은 빈 칸이면 지우기)
+export function parseBookEdit(body: unknown): { title?: string; grade?: string | null } | { error: string } {
+  if (!body || typeof body !== "object") return { error: "고칠 내용이 없어요" };
+  const b = body as Record<string, unknown>;
+  const out: { title?: string; grade?: string | null } = {};
+  if ("title" in b) {
+    if (typeof b.title !== "string" || !b.title.trim()) return { error: "교재 이름을 적어 주세요" };
+    out.title = b.title.trim().slice(0, 120);
+  }
+  if ("grade" in b) {
+    if (b.grade !== null && typeof b.grade !== "string") return { error: "학년이 올바르지 않아요" };
+    const g = typeof b.grade === "string" ? b.grade.trim().slice(0, 20) : "";
+    out.grade = g || null;
+  }
+  if (!Object.keys(out).length) return { error: "고칠 내용이 없어요" };
+  return out;
+}
+
+// 학생에게 나간 교재는 지우지 않는다(그 학생의 채점 기록이 이 교재 문항을 쓴다)
+export function trashBlockedReason(studentCount: number): string | null {
+  return studentCount > 0 ? `${studentCount}명에게 나간 교재라 지울 수 없어요. 학생들의 채점 기록이 이 교재를 써요.` : null;
+}
+
+// 쪽마다 해설강의가 붙은 문항 수(쪽 목록의 ●)
+export function lecturesPerPage(pages: { page: number; items: { problemId: string | null }[] }[], hasLecture: (problemId: string) => boolean): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const p of pages) out[p.page] = p.items.filter((i) => i.problemId && hasLecture(i.problemId)).length;
+  return out;
+}

@@ -88,7 +88,7 @@ export async function createBook(input: { source: string; title: string; grade: 
 
 type LatestAnswers = { submissionId: string | null; answers: { id: string; refId: string; selected: string; isCorrect: boolean; needsReview: boolean }[] };
 
-async function latestAnswers(assignmentIds: string[], studentId: string): Promise<Map<string, LatestAnswers>> {
+export async function latestAnswers(assignmentIds: string[], studentId: string): Promise<Map<string, LatestAnswers>> {
   const subs = assignmentIds.length
     ? await prisma.submission.findMany({
         where: { assignmentId: { in: assignmentIds }, studentId },
@@ -181,7 +181,14 @@ export interface BookViewItem {
 }
 
 export function buildBookView(assignment: AssignmentWithItems, answers: LatestAnswers["answers"]) {
-  const items = assignment.assessment.worksheet?.items ?? [];
+  return buildItemsView(assignment.assessment.worksheet?.items ?? [], answers);
+}
+
+type BookItemRow = NonNullable<AssignmentWithItems["assessment"]["worksheet"]>["items"][number];
+type BookItemFields = Pick<BookItemRow, "id" | "number" | "page" | "section" | "label" | "answer" | "choicesCount" | "mathProblemId">;
+
+// 문항 → 단원·쪽 묶음(학생 답이 없으면 모두 'none'). 수업 준비 → 교재 화면도 이것을 쓴다
+export function buildItemsView(items: BookItemFields[], answers: LatestAnswers["answers"]) {
   const byRef = new Map(answers.map((a) => [a.refId, a]));
   const viewItems = items.map((it) => {
     const a = byRef.get(it.id);
