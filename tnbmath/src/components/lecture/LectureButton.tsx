@@ -9,15 +9,17 @@ export default function LectureButton({
   has,
   title,
   onChanged,
+  watched,
 }: {
   problemId: string;
   has: boolean;
   title: string;
   onChanged: (videoId: string | null) => void;
+  watched?: { percent: number; completed: boolean }; // 그 학생의 시청 기록(있으면 버튼 아래 작게)
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <span className="relative inline-flex shrink-0">
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -32,22 +34,29 @@ export default function LectureButton({
           <path d="M8 5v14l11-7z" />
         </svg>
       </button>
+      {has && watched && (
+        <span className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-sky-700" title="이 학생의 해설강의 시청 기록">
+          {watched.completed ? "봤음" : `${watched.percent}%`}
+        </span>
+      )}
       {open && <LectureDialog problemId={problemId} title={title} onClose={() => setOpen(false)} onChanged={onChanged} />}
-    </>
+    </span>
   );
 }
 
 // 여러 문제의 ▶ 색: 문제 id → 영상 id. 붙이거나 빼면 set으로 바로 고친다. version을 올리면 다시 받는다
-export function useLectureFlags(problemIds: string[], version = 0) {
+export function useLectureFlags(problemIds: string[], version = 0, studentId?: string) {
   const key = [...new Set(problemIds)].sort().join(",");
   const [flags, setFlags] = useState<Record<string, string>>({});
+  const [watched, setWatched] = useState<Record<string, { percent: number; completed: boolean }>>({});
   useEffect(() => {
     if (!key) return;
     let off = false;
-    fetch(`/api/math-problems/lectures?ids=${encodeURIComponent(key)}`)
+    fetch(`/api/math-problems/lectures?ids=${encodeURIComponent(key)}${studentId ? `&student=${encodeURIComponent(studentId)}` : ""}`)
       .then((r) => (r.ok ? r.json() : { flags: {} }))
       .then((d) => {
         if (off) return;
+        if (d.watched) setWatched(d.watched);
         const ids = key.split(",");
         // 이번에 물어본 문제는 받은 값으로 바꾼다(빠진 영상도 반영)
         setFlags((f) => {
@@ -60,7 +69,7 @@ export function useLectureFlags(problemIds: string[], version = 0) {
     return () => {
       off = true;
     };
-  }, [key, version]);
+  }, [key, version, studentId]);
   const set = useCallback(
     (problemId: string, videoId: string | null) =>
       setFlags((f) => {
@@ -71,5 +80,7 @@ export function useLectureFlags(problemIds: string[], version = 0) {
       }),
     []
   );
-  return { flags, set };
+  // 문제 id → 그 학생의 시청 기록
+  const watchedOf = (problemId: string) => (flags[problemId] ? watched[flags[problemId]] : undefined);
+  return { flags, set, watchedOf };
 }

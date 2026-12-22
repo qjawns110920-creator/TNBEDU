@@ -109,7 +109,7 @@ export default function BookPanel({ studentId }: { studentId: string }) {
   const [bulkOpen, setBulkOpen] = useState(false);
   const [lectureReload, setLectureReload] = useState(0);
   const lectureRows = useMemo(() => (cur?.items ?? []).filter((i) => i.problemId).map((i) => ({ problemId: i.problemId!, label: i.label })), [cur]);
-  const lectureFlags = useLectureFlags(lectureRows.map((r) => r.problemId), lectureReload);
+  const lectureFlags = useLectureFlags(lectureRows.map((r) => r.problemId), lectureReload, studentId);
 
   // 화면은 바로 바꾸고, 저장은 누른 순서대로
   function send(marks: { refId: string; mark: "O" | "X" | null }[]) {
@@ -332,7 +332,7 @@ export default function BookPanel({ studentId }: { studentId: string }) {
                         {it.state === "review" && <div className="text-xs mt-0.5 text-amber-700">확인 필요</div>}
                       </div>
                       {it.problemId && (
-                        <LectureButton problemId={it.problemId} has={!!lectureFlags.flags[it.problemId]} title={`${cur ? pageLabel(cur.page) : ""} ${it.label}`} onChanged={(v) => lectureFlags.set(it.problemId!, v)} />
+                        <LectureButton problemId={it.problemId} has={!!lectureFlags.flags[it.problemId]} title={`${cur ? pageLabel(cur.page) : ""} ${it.label}`} onChanged={(v) => lectureFlags.set(it.problemId!, v)} watched={lectureFlags.watchedOf(it.problemId)} />
                       )}
                       {it.problemId && (
                         <button onClick={() => toggleSol(it)} aria-expanded={it.refId in openSol} className="px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">

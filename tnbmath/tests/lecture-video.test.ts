@@ -110,6 +110,7 @@ vi.mock("@/lib/db", () => ({
       findMany: async ({ where }: { where: { id: { in: string[] } } }) => db.problems.filter((p) => where.id.in.includes(p.id) && p.lectureVideoId),
     },
     video: { findMany: async ({ where }: { where: { id: { in: string[] } } }) => db.videos.filter((v) => where.id.in.includes(v.id)) },
+    watchProgress: { findMany: async () => [{ videoId: "v1", positionSec: 40, percent: 50, completed: false }] },
   },
 }));
 import { studentLectures } from "@/lib/lecture-video-server";
@@ -137,7 +138,7 @@ describe("학생 해설강의 목록", () => {
     ];
     const r = await studentLectures("s1", ["i1", "i2", "i3", "i4"]);
     expect(Object.keys(r)).toEqual(["i1"]);
-    expect(r.i1).toEqual({ videoId: "v1", title: "해설", provider: "r2", url: "https://signed/videos/a.mp4" });
+    expect(r.i1).toEqual({ videoId: "v1", title: "해설", provider: "r2", url: "https://signed/videos/a.mp4", progress: { positionSec: 40, percent: 50, completed: false } });
   });
   it("다른 학생이 낸 답으로는 열리지 않는다", async () => {
     db.answers = [{ refId: "i1", studentId: "s2", status: "graded" }];

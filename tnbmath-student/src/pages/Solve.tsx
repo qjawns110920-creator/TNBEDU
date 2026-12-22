@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import LectureButton, { useLectures } from "../components/LectureButton";
 import { clearDraft, formatRemaining, loadDraft, saveDraft, startedAt } from "../lib/draft";
 import MathText from "../components/MathText";
 import MathAnswerInput from "../components/MathAnswerInput";
@@ -32,6 +33,7 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
   const [photoNote, setPhotoNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<GradeResult | null>(null);
+  const lectures = useLectures((result?.results ?? []).map((r) => r.refId)); // 해설강의(제출 뒤에만 온다)
   const [err, setErr] = useState("");
   // 제한 시간(분)과 남은 시간 표시. 다 되면 자동 제출.
   const [timeLimit, setTimeLimit] = useState<number | null>(null);
@@ -231,8 +233,11 @@ export default function Solve({ assignmentId, title, initialDone, onDone }: Prop
                           </span>
                         )}
                       </span>
-                      <span className="text-xs font-semibold text-gray-600">
-                        {r.review ? `?/${r.maxPoints}점` : `${r.points}/${r.maxPoints}점`}
+                      <span className="flex items-center gap-2">
+                        <LectureButton lecture={lectures[r.refId]} label={r.label} />
+                        <span className="text-xs font-semibold text-gray-600">
+                          {r.review ? `?/${r.maxPoints}점` : `${r.points}/${r.maxPoints}점`}
+                        </span>
                       </span>
                     </div>
                     {!r.writing && (

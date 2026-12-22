@@ -8,6 +8,7 @@ export interface LectureView {
   title: string;
   provider: string; // youtube | r2 | url
   url: string; // 바로 재생할 주소(R2는 1시간짜리 주소)
+  progress?: { positionSec: number; percent: number; completed: boolean } | null; // 학생: 이어 보기
 }
 
 type VideoRow = { id: string; title: string; provider: string; url: string };
@@ -115,6 +116,16 @@ export async function lectureDetails(problemIds: string[]) {
   return out;
 }
 
+// 선생님 채점 화면용: 그 학생의 시청 기록(영상 id → 본 비율·다 봄)
+export async function watchedBy(studentId: string, videoIds: string[]) {
+  if (!videoIds.length) return {};
+  const rows = await prisma.watchProgress.findMany({
+    where: { studentId, videoId: { in: [...new Set(videoIds)] } },
+    select: { videoId: true, percent: true, completed: true },
+  });
+  return Object.fromEntries(rows.map((r) => [r.videoId, { percent: r.percent, completed: r.completed }]));
+}
+
 // 고르기용: 이미 올린 해설강의 영상 목록(최근 것부터)
 export async function listLectureVideos(limit = 200) {
   return prisma.video.findMany({
@@ -153,10 +164,29 @@ export async function studentLectures(studentId: string, itemIds: string[]): Pro
   const videos = await prisma.video.findMany({ where: { id: { in: videoIds } }, select: videoSelect });
   const views = new Map<string, LectureView>();
   for (const v of videos) views.set(v.id, await playable(v));
+  const progress = await prisma.watchProgress.findMany({
+    where: { studentId, videoId: { in: videoIds } },
+    select: { videoId: true, positionSec: true, percent: true, completed: true },
+  });
+  const progOf = new Map(progress.map((p) => [p.videoId, { positionSec: p.positionSec, percent: p.percent, completed: p.completed }]));
   const out: Record<string, LectureView> = {};
   for (const it of items) {
     const v = views.get(flags[it.mathProblemId!]);
-    if (v) out[it.id] = v;
+    if (v) out[it.id] = { ...v, progress: progOf.get(v.videoId) ?? null };
   }
   return out;
+}
+
+// 학생 시청 기록 저장 허락: 이 해설강의가 붙은 문항 중 그 학생이 답을 낸(제출·채점된) 것이 있나
+export async function studentMayWatchLecture(studentId: string, videoId: string): Promise<boolean> {
+  const problems = await prisma.mathProblem.findMany({ where: { lectureVideoId: videoId }, select: { id: true }, take: 3000 });
+  if (!problems.length) return false;
+  const items = await prisma.worksheetItem.findMany({ where: { mathProblemId: { in: problems.map((p) => p.id) } }, select: { id: true }, take: 5000 });
+  if (!items.length) return false;
+  const answers = await prisma.answer.findMany({
+    where: { refType: "worksheet_item", refId: { in: items.map((i) => i.id) }, submission: { studentId } },
+    select: { submission: { select: { status: true } } },
+    take: 50,
+  });
+  return studentMaySee(answers.map((a) => a.submission.status));
 }

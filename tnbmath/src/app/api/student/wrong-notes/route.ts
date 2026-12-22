@@ -59,6 +59,7 @@ export async function GET(request: NextRequest) {
       createdAt: n.createdAt,
       selected: n.answer.selected,
       canPractice: false,
+      itemId: n.answer.refType === "worksheet_item" ? n.answer.refId : null, // 해설강의 ▶를 찾을 때 쓴다
       question: it
         ? {
             question: text,

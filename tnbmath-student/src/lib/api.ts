@@ -274,6 +274,7 @@ export interface WrongNote {
   createdAt: string;
   selected: string;
   canPractice?: boolean;
+  itemId?: string | null; // 학습지 문항 id(해설강의 찾기)
   question: {
     question: string;
     passage: string;
@@ -327,6 +328,23 @@ export interface StudentVideo {
 
 export function getVideos(): Promise<{ videos: StudentVideo[] }> {
   return authGet("/api/student/videos");
+}
+
+// 해설강의: 학습지 문항 id → 영상. 답을 낸(제출·채점된) 문항 중 선생님이 영상을 붙인 것만 온다
+export interface Lecture {
+  videoId: string;
+  title: string;
+  provider: string;
+  url: string;
+  progress: StudentVideo["progress"];
+}
+export function getLectures(itemIds: string[]): Promise<{ lectures: Record<string, Lecture> }> {
+  const ids = [...new Set(itemIds)].filter(Boolean);
+  if (!ids.length) return Promise.resolve({ lectures: {} });
+  return authGet(`/api/student/lectures?items=${encodeURIComponent(ids.join(","))}`);
+}
+export function lectureAsVideo(l: Lecture): StudentVideo {
+  return { id: l.videoId, title: l.title, subject: "math", description: null, url: l.url, provider: l.provider, progress: l.progress ?? null };
 }
 
 export interface AppNotification {

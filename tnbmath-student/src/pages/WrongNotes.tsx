@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { getWrongNotes, updateWrongNote, type WrongNote } from "../lib/api";
 import MathText from "../components/MathText";
 import { answerDisplay } from "../lib/math-preview";
+import LectureButton, { useLectures } from "../components/LectureButton";
 
 export default function WrongNotes({ onDone }: { onDone: () => void }) {
   const [notes, setNotes] = useState<WrongNote[]>([]);
   const [showAll, setShowAll] = useState(false);
   const [loading, setLoading] = useState(true);
+  const lectures = useLectures(notes.map((n) => n.itemId ?? ""));
 
   async function load(all: boolean) {
     setLoading(true);
@@ -105,6 +107,11 @@ export default function WrongNotes({ onDone }: { onDone: () => void }) {
                       );
                     })}
                   </div>
+                  {n.itemId && lectures[n.itemId] && (
+                    <div className="mt-2">
+                      <LectureButton lecture={lectures[n.itemId]} label="오답 문제" />
+                    </div>
+                  )}
                   {n.question.explanation && (
                     <div className="text-xs text-gray-500 mt-2 whitespace-pre-wrap leading-relaxed">
                       해설: <MathText text={n.question.explanation} />

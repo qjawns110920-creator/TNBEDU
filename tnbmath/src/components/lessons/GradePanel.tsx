@@ -47,7 +47,7 @@ export default function GradePanel({
   const [openSol, setOpenSol] = useState<Set<string>>(new Set());
   const queue = useRef<Promise<unknown>>(Promise.resolve()); // 누른 순서대로 저장
   const changed = useRef(false);
-  const lectureFlags = useLectureFlags((view?.items ?? []).flatMap((it) => (it.problem ? [it.problem.id] : [])));
+  const lectureFlags = useLectureFlags((view?.items ?? []).flatMap((it) => (it.problem ? [it.problem.id] : [])), 0, studentId);
 
   useEffect(() => {
     let cancelled = false;
@@ -157,7 +157,7 @@ export default function GradePanel({
                   {it.review && it.mark === null && <div className="text-xs mt-0.5 text-amber-700">확인 필요</div>}
                 </div>
                 {it.problem && (
-                  <LectureButton problemId={it.problem.id} has={!!lectureFlags.flags[it.problem.id]} title={`${it.number}번`} onChanged={(v) => lectureFlags.set(it.problem!.id, v)} />
+                  <LectureButton problemId={it.problem.id} has={!!lectureFlags.flags[it.problem.id]} title={`${it.number}번`} onChanged={(v) => lectureFlags.set(it.problem!.id, v)} watched={lectureFlags.watchedOf(it.problem.id)} />
                 )}
                 {it.problem && (
                   <button
