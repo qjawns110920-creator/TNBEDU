@@ -3,6 +3,7 @@
 // 문제 하나의 해설강의 창: 있으면 재생(바꾸기·빼기), 없으면 붙이기.
 // 붙이기 방법 세 가지: 유튜브 링크 / mp4 파일 올리기(R2) / 이미 올린 영상 고르기
 // 서버: /api/math-problems/[id]/lecture, /api/math-problems/lectures?videos=1, /api/videos/upload-url
+import { putToR2 } from "@/lib/r2-upload-client";
 import { useEffect, useState } from "react";
 import LecturePlayer, { type Lecture } from "@/components/lecture/LecturePlayer";
 import { youtubeId } from "@/lib/lecture-video";
@@ -84,8 +85,7 @@ export default function LectureDialog({
             body: JSON.stringify({ filename: file!.name, contentType: ctype }),
           })
         );
-        const put = await fetch(u.uploadUrl, { method: "PUT", headers: { "Content-Type": ctype }, body: file });
-        if (!put.ok) throw new Error("파일을 올리지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요");
+        await putToR2(u.uploadUrl, file!, ctype);
         body = { r2Key: u.key };
       }
       if (name.trim()) body.title = name.trim();

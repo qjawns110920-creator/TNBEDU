@@ -1,5 +1,6 @@
 "use client";
 
+import { putToR2 } from "@/lib/r2-upload-client";
 import { useEffect, useState } from "react";
 import SourceTree from "@/components/SourceTree";
 
@@ -103,12 +104,7 @@ export default function VideosPage() {
       if (!u.ok) throw new Error((await u.json()).error || "업로드 URL 발급 실패");
       const { uploadUrl, key } = await u.json();
 
-      const put = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": ctype },
-        body: file,
-      });
-      if (!put.ok) throw new Error("R2 업로드 실패");
+      await putToR2(uploadUrl, file, ctype);
 
       const res = await fetch("/api/videos", {
         method: "POST",
