@@ -174,3 +174,12 @@ export function lecturesPerPage(pages: { page: number; items: { problemId: strin
   for (const p of pages) out[p.page] = p.items.filter((i) => i.problemId && hasLecture(i.problemId)).length;
   return out;
 }
+
+// 교재 주기 취소 확인 문장: 지워질 채점 기록·오답노트 개수를 알려 준다(되돌릴 수 없음)
+export function cancelBookMessage(bookTitle: string, studentName: string, graded: number, wrongNotes: number): string {
+  const head = `'${bookTitle}'을(를) ${studentName} 학생에게서 빼요.`;
+  if (graded === 0 && wrongNotes === 0) return `${head}\n아직 채점한 문제가 없어요.`;
+  const parts = [`채점한 ${graded}문항과 낸 답`];
+  if (wrongNotes > 0) parts.push(`이 교재의 오답노트 ${wrongNotes}개`);
+  return `${head}\n${parts.join(", ")}가 함께 지워지고 되돌릴 수 없어요.`;
+}

@@ -2,7 +2,7 @@
 import { prisma } from "@/lib/db";
 import type { SessionPayload } from "@/lib/auth";
 import { canAccessClass } from "@/lib/api-auth";
-import { isTarget } from "@/lib/assignment-targets";
+import { isTarget, targetsWithout } from "@/lib/assignment-targets";
 import { notifyStudentIds } from "@/lib/notify";
 import { detectChoicesCount, answerFromStoredValue, choiceSet, sameChoices } from "@/lib/math-worksheet";
 import { createBankWorksheet } from "@/lib/worksheet-create";
@@ -235,6 +235,47 @@ export async function loadStudentBook(studentId: string, assignmentId: string) {
   const enrolled = await prisma.enrollment.findFirst({ where: { studentId, classId: assignment.classId, status: "active" }, select: { id: true } });
   if (!enrolled || !isTarget(assignment.studentIds, studentId)) return null;
   return assignment;
+}
+
+// ─── 교재 주기 취소 ───
+
+// 취소하면 지워질 것: 그 학생의 이 교재 채점 기록(채점된 문항 수)과 오답노트 개수
+export async function cancelBookPreview(assignmentId: string, studentId: string) {
+  const subs = await prisma.submission.findMany({ where: { assignmentId, studentId }, select: { id: true } });
+  const subIds = subs.map((x) => x.id);
+  if (!subIds.length) return { graded: 0, wrongNotes: 0 };
+  const latest = await bookAnswers(assignmentId, studentId);
+  const graded = latest.answers.filter((a) => stateOf(a) !== "none").length;
+  const wrongNotes = await prisma.wrongNote.count({ where: { studentId, answer: { submissionId: { in: subIds } } } });
+  return { graded, wrongNotes };
+}
+
+// 교재 주기 취소: 그 학생의 채점 기록·낸 답·오답노트(답에 딸려 함께 지워짐)·성취도 스냅샷을 지운다.
+// 이 학생만 받은 교재면 교재 숙제(와 교재를 묶은 Assessment)까지 지운다. 교재(학습지) 자체는 남는다.
+export async function cancelBook(staff: SessionPayload, assignmentId: string, studentId: string) {
+  const r = await loadStaffBook(staff, assignmentId, studentId);
+  if ("error" in r) return r;
+  const asg = r.assignment;
+  const before = await cancelBookPreview(assignmentId, studentId);
+  const enr = await prisma.enrollment.findMany({ where: { classId: asg.classId, status: "active" }, select: { studentId: true } });
+  const remaining = targetsWithout(asg.studentIds, enr.map((e) => e.studentId), studentId);
+  const subIds = (await prisma.submission.findMany({ where: { assignmentId, studentId }, select: { id: true } })).map((x) => x.id);
+  if (remaining.length === 0) {
+    const allSubs = (await prisma.submission.findMany({ where: { assignmentId }, select: { id: true } })).map((x) => x.id);
+    const shared = await prisma.assignment.count({ where: { assessmentId: asg.assessmentId, id: { not: assignmentId } } });
+    await prisma.$transaction([
+      prisma.achievementSnapshot.deleteMany({ where: { submissionId: { in: allSubs } } }),
+      prisma.assignment.delete({ where: { id: assignmentId } }),
+      ...(shared ? [] : [prisma.assessment.delete({ where: { id: asg.assessmentId } })]),
+    ]);
+  } else {
+    await prisma.$transaction([
+      prisma.achievementSnapshot.deleteMany({ where: { submissionId: { in: subIds } } }),
+      prisma.submission.deleteMany({ where: { id: { in: subIds } } }),
+      prisma.assignment.update({ where: { id: assignmentId }, data: { studentIds: JSON.stringify(remaining) } }),
+    ]);
+  }
+  return { ok: true as const, ...before };
 }
 
 export async function bookAnswers(assignmentId: string, studentId: string) {
