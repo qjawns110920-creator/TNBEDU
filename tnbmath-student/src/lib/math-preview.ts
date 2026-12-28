@@ -44,11 +44,25 @@ export function toLatexPreview(raw: string): string {
   return s;
 }
 
+// 예전에 저장된 정답 중 글과 수식이 섞인 답은 맨 앞·뒤 $만 떨어져 나가 짝이 깨졌다
+// ("정의역 $\{x|x≥2\}$, 치역 $\{y|y≠1\}", "x=2$ 또는 $x=3"). $를 되붙여 수식 조각에 한글이 없는 짝을 찾는다.
+function pairDollars(v: string): string {
+  const ok = (c: string) => {
+    const parts = c.split("$");
+    if (parts.length % 2 === 0) return false;
+    const edge = (t: string) => t.trim() === "" || /[가-힣]/.test(t);
+    return parts.every((p, i) => i % 2 === 0 || (p.trim() !== "" && !/[가-힣]/.test(p))) && edge(parts[0]) && edge(parts[parts.length - 1]);
+  };
+  return [v, `$${v}$`, `${v}$`, `$${v}`].find(ok) ?? v;
+}
+
 // 화면에 보여 줄 답(MathText에 넘길 글): 이미 $수식$이면 그대로, 한글이 섞였으면 글자 그대로
 // (한글을 수식 글꼴로 그리면 띄어쓰기가 사라진다), 그 밖에는 수식으로.
 export function answerDisplay(v: string): string {
   if (!v) return "";
-  if (v.includes("$") || /[가-힣ㄱ-ㅎ①-⑳]/.test(v)) return v;
+  if (v.includes("$")) return pairDollars(v);
+  // 한글이 섞인 답은 글자로 보인다: 집합 괄호 \{ \}는 그냥 { }로(정의역 {x|x≥2})
+  if (/[가-힣ㄱ-ㅎ①-⑳]/.test(v)) return v.replace(/\\([{}])/g, "$1");
   // 끝에 붙은 단위(256/9cm², 64πcm², 30°, 25%)는 수식 밖 글자로: 수식 글꼴로 그리면 cm가 기울어진다
   const u = v.match(/^([0-9.+\-*/()√π\s]*[0-9π)])\s*((?:mm|cm|km|m|kg|g|mL|L)(?:²|³)?|°|%)$/);
   if (u) return `$${toLatexPreview(u[1].trim())}$${u[2]}`;
