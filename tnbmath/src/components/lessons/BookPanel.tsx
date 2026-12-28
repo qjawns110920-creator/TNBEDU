@@ -4,6 +4,7 @@
 // 왼쪽 단원별 쪽 목록(진도), 오른쪽 그 쪽 문항(정답·학생 답·O/X). O/X는 누를 때마다 저장(터치 채점과 같은 API).
 // 쪽을 체크하고 '선택한 쪽 오답학습지'를 누르면 그 쪽들의 X 문제로 학습지를 만들어 이 학생에게 숙제로 낸다.
 // 서버: /api/textbooks/*, 계산: src/lib/textbook.ts
+import { useCancelBook } from "@/components/lessons/CancelBookDialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MathText from "@/components/MathText";
 import ProblemCard, { type CardProblem } from "@/components/math/ProblemCard";
@@ -21,6 +22,7 @@ interface BookRow {
   wrong: number;
 }
 interface Overview {
+  student: { id: string; name: string };
   classes: { id: string; name: string }[];
   books: BookRow[];
   available: { id: string; title: string; itemCount: number }[];
@@ -58,6 +60,13 @@ export default function BookPanel({ studentId, initialBookId }: { studentId: str
   const [making, setMaking] = useState(false);
   const [openSol, setOpenSol] = useState<Record<string, Problem | null | "loading">>({});
   const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const cancelBook = useCancelBook((t) => {
+    setError("");
+    setNotice(`'${t.bookTitle}' 교재 주기를 취소했어요.`);
+    setBookId("");
+    setView(null);
+    loadOverview();
+  });
 
   const loadOverview = useCallback(() => {
     fetch(`/api/textbooks/students/${studentId}`)
@@ -216,6 +225,11 @@ export default function BookPanel({ studentId, initialBookId }: { studentId: str
         <button onClick={() => setGiving((g) => !g)} className={`${btn} border-gray-300 text-gray-700 hover:bg-gray-50`}>
           + 교재 주기
         </button>
+        {book && (
+          <button onClick={() => overview && cancelBook.ask({ assignmentId: book.assignmentId, studentId, bookTitle: book.title, studentName: overview.student.name })} className={`${btn} border-rose-200 text-rose-600 hover:bg-rose-50`} data-testid="book-cancel">
+            교재 주기 취소
+          </button>
+        )}
         {view && (
           <button onClick={makeWrongSheet} disabled={checked.size === 0 || making} className="ml-auto px-4 py-2 rounded-lg bg-sky-500 text-white text-sm font-semibold hover:bg-sky-600 disabled:opacity-40" data-testid="book-wrong-sheet">
             {making ? "만드는 중…" : `⊕ 선택한 쪽 오답학습지${checked.size ? ` (${checked.size}쪽)` : ""}`}
@@ -233,6 +247,7 @@ export default function BookPanel({ studentId, initialBookId }: { studentId: str
           }}
         />
       )}
+      {cancelBook.dialog}
       {error && <p className="px-4 py-2 text-sm text-red-600 bg-red-50">{error}</p>}
       {notice && <p className="px-4 py-2 text-sm text-emerald-800 bg-emerald-50">{notice}</p>}
 

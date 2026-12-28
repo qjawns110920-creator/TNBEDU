@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookPages, bookSections, itemLabel, pageLabel, pageProgress, planBook, progressText, wrongSheetTitle, parseBookEdit, trashBlockedReason, lecturesPerPage } from "@/lib/textbook";
+import { bookPages, bookSections, itemLabel, pageLabel, pageProgress, planBook, progressText, wrongSheetTitle, parseBookEdit, trashBlockedReason, lecturesPerPage, cancelBookMessage } from "@/lib/textbook";
 
 const it_ = (id: string, number: number, page: number | null, section: string | null, label: string | null = null) => ({ id, number, page, section, label });
 
@@ -98,5 +98,19 @@ describe("수업 준비 → 교재", () => {
     ];
     expect(lecturesPerPage(pages, (id) => id !== "b")).toEqual({ 7: 1, 8: 1 });
     expect(lecturesPerPage(pages, () => false)).toEqual({ 7: 0, 8: 0 });
+  });
+});
+
+describe("교재 주기 취소 확인 문장", () => {
+  it("채점 기록이 없으면 그렇다고만", () => {
+    expect(cancelBookMessage("LOGIN 3-1", "김수학", 0, 0)).toBe("'LOGIN 3-1'을(를) 김수학 학생에게서 빼요.\n아직 채점한 문제가 없어요.");
+  });
+  it("지워질 채점 문항·오답노트 개수와 되돌릴 수 없음을 알린다", () => {
+    const m = cancelBookMessage("LOGIN 3-1", "김수학", 23, 5);
+    expect(m).toContain("채점한 23문항과 낸 답, 이 교재의 오답노트 5개");
+    expect(m).toContain("되돌릴 수 없어요");
+  });
+  it("오답이 없으면 오답노트는 말하지 않는다", () => {
+    expect(cancelBookMessage("B", "이", 4, 0)).not.toContain("오답노트");
   });
 });

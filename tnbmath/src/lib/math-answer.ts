@@ -42,14 +42,43 @@ const SYMBOL: Record<string, string> = {
   // 고등: 함수 이름은 글자 그대로(sin x, log₂8, ln 2), 극한·적분·합 기호
   sin: "sin", cos: "cos", tan: "tan", sec: "sec", csc: "csc", cot: "cot", ln: "ln", log: "log", lim: "lim",
   to: "→", rightarrow: "→", int: "∫", sum: "Σ", prime: "′",
+  // 집합: 3∈A, 4∉A, A⊂B, A∪B, A∩B, ∅
+  in: "∈", notin: "∉", ni: "∋", subset: "⊂", subseteq: "⊂", supset: "⊃", cup: "∪", cap: "∩", emptyset: "∅", varnothing: "∅",
+  cdots: "⋯", ldots: "…", dots: "…",
 };
 const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
 const SUPER = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const UNIT_TAIL = /^(mm|cm|km|m|kg|g|mL|L)$/;
+// 예전에 저장된 깨진 정답 살리기: 글과 수식이 섞인 답의 맨 앞·뒤 $만 떨어져 나간 모양
+// ("정의역 $\{x|x≥2\}$, 치역 $\{y|y≠1\}", "x=2$ 또는 $x=3")에 $를 되붙여 짝을 맞춘 뒤 손으로 치는 모양으로.
+// $가 없으면 그대로 돌려준다.
+export function repairStoredAnswer(raw: string): string {
+  const s = (raw ?? "").trim();
+  if (!s.includes("$")) return /[가-힣]/.test(s) && /\\[{}]/.test(s) ? s.replace(/\\([{}])/g, "$1") : s;
+  const ok = (c: string) => {
+    const parts = c.split("$");
+    if (parts.length % 2 === 0) return false;
+    const mathOk = parts.every((p, i) => i % 2 === 0 || (p.trim() !== "" && !/[가-힣]/.test(p)));
+    const edge = (t: string) => t.trim() === "" || /[가-힣]/.test(t);
+    return mathOk && edge(parts[0]) && edge(parts[parts.length - 1]);
+  };
+  const hit = [s, `$${s}$`, `${s}$`, `$${s}`].find(ok);
+  return answerText(hit ?? s.replace(/\$/g, ""));
+}
+
 export function answerText(raw: string): string {
+  // 글과 수식이 섞인 답("정의역 $\{x|x\ge 2\}$, 치역 $\{y|y\ne 1\}$"): $…$ 조각마다 따로 바꾼다.
+  // 통째로 다루면 맨 앞·뒤 $만 떨어져 나가 수식 짝이 깨진다. 한글과 섞인 답은 글자로 보이므로 집합 괄호는 {}로.
+  const whole = (raw ?? "").trim();
+  if (/\$[^$]+\$/.test(whole) && !/^\$[^$]*\$$/.test(whole)) {
+    const mixed = whole.replace(/\$([^$]+)\$/g, (_m, m: string) => answerText(m)).replace(/\s+/g, " ").trim();
+    return /[가-힣]/.test(mixed) ? mixed.replace(/\\([{}])/g, "$1") : mixed;
+  }
   let s = plainAnswer(raw ?? "");
   if (!/[\\^{}]/.test(s) || /\\begin/.test(s)) return s;
   s = s.replace(/\\(?:left|right|displaystyle)/g, "");
+  // 선분 \overline{AB} → A̅B̅(글자마다 윗줄)
+  s = s.replace(/\\overline\s*\{([^{}]*)\}/g, (_m, a: string) => [...a.replace(/\s/g, "")].map((c) => c + "\u0305").join(""));
   const simple = (x: string) => /^-?[0-9a-zA-Zπ.√²³]+$/.test(x) || /^\(.*\)$/.test(x);
   s = s.replace(/\\pi(?![a-zA-Z])/g, "π");
   // 함수 바로 뒤 분수는 통째로 인수: \sin\frac{π}{6} → sin(π/6) (sinπ/6으로 두면 sin(π)÷6이 된다)
@@ -66,7 +95,8 @@ export function answerText(raw: string): string {
   s = s.replace(/\\sqrt\s*\[(\d+)\]\s*\{([^{}]*)\}/g, (_m, n: string, a: string) => `${/^[0-9a-zA-Z]+$/.test(a.trim()) ? a.trim() : `(${a.trim()})`}^(1/${n})`);
   s = s.replace(/\\mathrm\s*\{e\}/g, "e");
   // 로그의 밑: \log_{2}8 → log₂8, \log_{a}b → log_(a)b
-  s = s.replace(/\\log\s*_\s*\{?(\d+)\}?/g, (_m, d: string) => `log${[...d].map((c) => SUBSCRIPT[Number(c)]).join("")}`);
+  // (밑이 분수인 \log_{1/4}20은 숫자만 떼면 "log₁/4}"로 깨지므로 괄호 안이 숫자뿐일 때만 아래 첨자로)
+  s = s.replace(/\\log\s*_\s*(?:\{(\d+)\}|(\d))/g, (_m, a: string, b: string) => `log${[...(a ?? b)].map((c) => SUBSCRIPT[Number(c)]).join("")}`);
   s = s.replace(/\\log\s*_\s*\{([^{}]*)\}/g, "log_($1)");
   // 함수 이름 뒤에 글자가 바로 오면 띄운다: \sin x → sin x (\sinx로 붙여 쓰지 않게)
   s = s.replace(/\\(sin|cos|tan|sec|csc|cot|ln|log)(?![a-zA-Z])\s*/g, "$1 ");
@@ -82,7 +112,10 @@ export function answerText(raw: string): string {
   s = s.replace(/\^\{([^{}]+)\}/g, (_m, a: string) => (/^-?[0-9a-zA-Z]$/.test(a.trim()) ? `^${a.trim()}` : `^(${a.trim()})`));
   // 극한·합의 아래 글자: \lim_{x→0} → lim(x→0)
   s = s.replace(/(lim|Σ)\s*_\s*\{([^{}]*)\}/g, "$1($2)");
-  if (!s.includes("\\")) s = s.replace(/\{([^{}]*)\}/g, "$1");
+  // 글자용 묶음 괄호만 걷는다. 한글이 섞인 답의 { }는 집합 괄호(정의역 {x|x≥2})라 둔다
+  if (!s.includes("\\") && !/[가-힣]/.test(s)) s = s.replace(/\{([^{}]*)\}/g, "$1");
+  // 한글이 섞이면 글자로 보이므로 집합 괄호 \{ \}는 그냥 { }로(정의역 {x|x≥2})
+  if (/[가-힣]/.test(s)) s = s.replace(/\\([{}])/g, "$1");
   return s
     .replace(/\s+/g, " ")
     .replace(/(sin|cos|tan|sec|csc|cot|ln|log[₀-₉]*|log_\([^()]*\)) (?=[(\d²³^π√])/g, "$1")
@@ -545,7 +578,7 @@ function sameParsed(a: Parsed, b: Parsed): boolean | null {
 
 export function gradeFreeAnswer(studentRaw: string, keyRaw: string): FreeGrade {
   const student = normalizeExpr(studentRaw ?? "");
-  const key = normalizeExpr(keyRaw ?? "");
+  const key = normalizeExpr(repairStoredAnswer(keyRaw ?? ""));
   if (!student) return "wrong";
   if (!key) return "review";
   if (student.toLowerCase() === key.toLowerCase()) return "correct";

@@ -2,6 +2,7 @@
 
 // 수업 준비 → 교재 → 교재 한 권: 학생 없이 쪽별 문제·정답·해설을 보고, 문항마다 해설강의(▶)를 넣는다.
 // '받은 학생' 탭: 이 교재를 받은 학생(내 반)과 진도. 누르면 학생별 학습 → 교재 탭으로 간다.
+import { useCancelBook } from "@/components/lessons/CancelBookDialog";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -107,7 +108,7 @@ export default function TextbookPage() {
       </div>
 
       {tab === "students" ? (
-        <Students bookId={book.id} />
+        <Students bookId={book.id} bookTitle={book.title} onChanged={load} />
       ) : (
         <div className="grid gap-4 md:grid-cols-[220px_1fr] items-start">
           {/* 휴대폰: 쪽 목록 대신 고르기 칸(쪽이 수백 개라 목록이 화면을 다 차지한다) */}
@@ -313,9 +314,16 @@ function PageView({
   );
 }
 
-function Students({ bookId }: { bookId: string }) {
+function Students({ bookId, bookTitle, onChanged }: { bookId: string; bookTitle: string; onChanged: () => void }) {
   const [rows, setRows] = useState<StudentRow[] | null>(null);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [version, setVersion] = useState(0);
+  const cancelBook = useCancelBook((t) => {
+    setNotice(`${t.studentName} 학생의 교재 주기를 취소했어요.`);
+    setVersion((v) => v + 1);
+    onChanged();
+  });
   useEffect(() => {
     fetch(`/api/textbooks/${bookId}?students=1`)
       .then(async (r) => {
@@ -324,22 +332,33 @@ function Students({ bookId }: { bookId: string }) {
         setRows(d.students);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "오류"));
-  }, [bookId]);
-  if (error) return <p className="text-sm text-red-600">{error}</p>;
-  if (!rows) return <p className="text-sm text-gray-400">불러오는 중…</p>;
+  }, [bookId, version]);
+  const msg = (
+    <>
+      {cancelBook.dialog}
+      {error && <p role="alert" className="mb-2 text-sm text-red-600">{error}</p>}
+      {notice && <p className="mb-2 text-sm text-emerald-800 bg-emerald-50 rounded-lg px-3 py-2">{notice}</p>}
+    </>
+  );
+  if (!rows) return error ? msg : <p className="text-sm text-gray-400">불러오는 중…</p>;
   if (!rows.length)
     return (
+      <>
+      {msg}
       <p className="text-sm text-gray-500 bg-white rounded-xl border border-dashed border-gray-300 p-6 text-center">
         아직 이 교재를 받은 학생이 없어요. <Link href="/lessons" className="text-sky-700 underline">학생별 학습 → 교재 탭</Link>에서 학생에게 주세요.
       </p>
+      </>
     );
   return (
+    <>
+    {msg}
     <ul className="bg-white rounded-xl border border-gray-100 shadow-sm divide-y divide-gray-100" data-testid="textbook-students">
       {rows.map((s) => {
         const pct = s.total ? Math.round((s.marked / s.total) * 100) : 0;
         return (
-          <li key={s.assignmentId + s.studentId}>
-            <Link href={`/lessons?student=${s.studentId}&tab=book&book=${s.assignmentId}`} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-gray-50">
+          <li key={s.assignmentId + s.studentId} className="flex items-center">
+            <Link href={`/lessons?student=${s.studentId}&tab=book&book=${s.assignmentId}`} className="flex-1 min-w-0 flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-gray-50">
               <span className="font-medium text-gray-900 w-24 truncate">{s.name}</span>
               <span className="text-xs text-gray-500 w-28 truncate">{s.className}</span>
               <span className="flex-1 min-w-[120px] h-2 rounded-full bg-gray-100 overflow-hidden" aria-label={`진도 ${pct}%`}>
@@ -352,9 +371,20 @@ function Students({ bookId }: { bookId: string }) {
               </span>
               <span className="text-xs text-sky-700">채점하러 가기 →</span>
             </Link>
+            <button
+              onClick={() => {
+                setNotice("");
+                cancelBook.ask({ assignmentId: s.assignmentId, studentId: s.studentId, bookTitle, studentName: s.name });
+              }}
+              aria-label={`${s.name} 교재 주기 취소`}
+              className="mr-3 shrink-0 px-2.5 py-1 rounded-lg border border-rose-200 text-xs text-rose-600 hover:bg-rose-50"
+            >
+              주기 취소
+            </button>
           </li>
         );
       })}
     </ul>
+    </>
   );
 }
