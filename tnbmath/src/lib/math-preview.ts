@@ -24,6 +24,12 @@ export function toLatexPreview(raw: string): string {
     .replace(/\\log ([₀-₉]+)/g, (_m, d: string) => `\\log_{${[...d].map((c) => SUB.indexOf(c)).join("")}} `)
     .replace(/\\log _\(([^()]*)\)/g, "\\log_{$1} ")
     .replace(/\\log _([0-9a-zA-Z])/g, "\\log_{$1} ");
+  // 합·극한의 위아래 글자: Σ(k=1)^(n-1) → \sum_{k=1}^{n-1}, lim(x→0) → \lim_{x→0}
+  s = s
+    .replace(/Σ\(([^()]*)\)\^\(([^()]*)\)/g, "\\sum_{$1}^{$2} ")
+    .replace(/Σ\(([^()]*)\)\^([0-9a-zA-Z])/g, "\\sum_{$1}^{$2} ")
+    .replace(/Σ\(([^()]*)\)/g, "\\sum_{$1} ")
+    .replace(/\\lim \(([^()]*)\)/g, "\\lim_{$1} ");
   // √(…) / √3 / √x → \sqrt{…}
   s = s.replace(/√\(([^()]*)\)/g, "\\sqrt{$1}").replace(/√(\d+(?:\.\d+)?|[a-zA-Zπ])/g, "\\sqrt{$1}");
   // a/b → \frac{a}{b} (한 덩어리끼리)
@@ -64,8 +70,14 @@ export function answerDisplay(v: string): string {
   if (v.includes("$")) return pairDollars(v);
   // 한글이 섞인 답은 글자로 보인다: 집합 괄호 \{ \}는 그냥 { }로(정의역 {x|x≥2})
   if (/[가-힣ㄱ-ㅎ①-⑳]/.test(v)) return v.replace(/\\([{}])/g, "$1");
+  // (1) …(2) … 처럼 소문항이 여럿인 답은 조각마다 수식으로: 한 수식으로 묶으면 띄어쓰기가 사라져 (1)5/6π(2)7/4π로 붙는다
+  const parts = v.split(/\s*(?=\(\d\)\s*\S)/).filter((t) => t.trim());
+  if (parts.length > 1 && parts.every((t) => /^\(\d\)/.test(t)))
+    return parts.map((t) => { const m = t.match(/^\((\d)\)\s*([\s\S]*)$/)!; return `(${m[1]}) ${answerDisplay(m[2].trim())}`; }).join("  ");
   // 끝에 붙은 단위(256/9cm², 64πcm², 30°, 25%)는 수식 밖 글자로: 수식 글꼴로 그리면 cm가 기울어진다
   const u = v.match(/^([0-9.+\-*/()√π\s]*[0-9π)])\s*((?:mm|cm|km|m|kg|g|mL|L)(?:²|³)?|°|%)$/);
   if (u) return `$${toLatexPreview(u[1].trim())}$${u[2]}`;
-  return `$${toLatexPreview(v.replace(/²/g, "^2").replace(/³/g, "^3"))}$`;
+  // 위 첨자 숫자 묶음은 한꺼번에 지수로: a¹² → a^{12} (한 글자씩 바꾸면 a¹^{2}로 깨진다)
+  const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+  return `$${toLatexPreview(v.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => `^(${[...m].map((c) => SUP.indexOf(c)).join("")})`))}$`;
 }

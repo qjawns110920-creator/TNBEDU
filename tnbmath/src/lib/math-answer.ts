@@ -95,7 +95,8 @@ export function answerText(raw: string): string {
   s = s.replace(/\\sqrt\s*\[(\d+)\]\s*\{([^{}]*)\}/g, (_m, n: string, a: string) => `${/^[0-9a-zA-Z]+$/.test(a.trim()) ? a.trim() : `(${a.trim()})`}^(1/${n})`);
   s = s.replace(/\\mathrm\s*\{e\}/g, "e");
   // 로그의 밑: \log_{2}8 → log₂8, \log_{a}b → log_(a)b
-  s = s.replace(/\\log\s*_\s*\{?(\d+)\}?/g, (_m, d: string) => `log${[...d].map((c) => SUBSCRIPT[Number(c)]).join("")}`);
+  // (밑이 분수인 \log_{1/4}20은 숫자만 떼면 "log₁/4}"로 깨지므로 괄호 안이 숫자뿐일 때만 아래 첨자로)
+  s = s.replace(/\\log\s*_\s*(?:\{(\d+)\}|(\d))/g, (_m, a: string, b: string) => `log${[...(a ?? b)].map((c) => SUBSCRIPT[Number(c)]).join("")}`);
   s = s.replace(/\\log\s*_\s*\{([^{}]*)\}/g, "log_($1)");
   // 함수 이름 뒤에 글자가 바로 오면 띄운다: \sin x → sin x (\sinx로 붙여 쓰지 않게)
   s = s.replace(/\\(sin|cos|tan|sec|csc|cot|ln|log)(?![a-zA-Z])\s*/g, "$1 ");

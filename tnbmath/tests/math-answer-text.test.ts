@@ -121,3 +121,23 @@ describe("두 번 거쳐도 같은 답(가져오기·저장에서 answerText를 
     expect(answerText(once)).toBe(once);
   });
 });
+
+// 대수 교재: 밑이 분수인 로그, 소문항이 여럿인 답, Σ의 위아래 글자, 두 자리 지수
+describe("고등 정답 표기(로그·Σ·소문항)", () => {
+  it("밑이 분수인 로그가 깨지지 않는다", () => {
+    expect(answerText("$\\log_{\\frac{1}{4}}20<-2$")).toBe("log_(1/4)20<-2");
+    expect(answerDisplay("log_(1/4)20<-2")).toBe("$\\log_{\\frac{1}{4}} 20<-2$");
+    expect(answerText("$\\log_{9}50<2$")).toBe("log₉50<2");
+  });
+  it("(1) (2) 소문항은 조각마다 수식(띄어쓰기 유지)", () => {
+    expect(answerDisplay("(1) 5/6π (2) 7/4π")).toBe("(1) $\\frac{5}{6}\\pi $  (2) $\\frac{7}{4}\\pi $");
+    expect(answerDisplay("(x-1)(x+2)")).toBe("$(x-1)(x+2)$");
+  });
+  it("Σ의 위아래 글자", () => {
+    expect(answerDisplay(answerText("$\\sum_{k=1}^{n-1}f(k)$"))).toBe("$\\sum_{k=1}^{n-1} f(k)$");
+  });
+  it("두 자리 지수 a¹²", () => {
+    expect(answerDisplay("a¹²")).toBe("$a^{12}$");
+    expect(answerDisplay("x²")).toBe("$x^{2}$");
+  });
+});
