@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import MathText from "@/components/MathText";
+import SourceDelete from "@/components/admin/SourceDelete";
 
 // 관리자: 문제 묶음 파일(JSON) 가져오기. 미리 정리한 문제·정답·해설·학년·유형을 AI 비용 없이 한꺼번에 넣는다.
 // ① 파일 고르기 → ② 검사(서버 dryRun, 그림 빼고) → 미리보기 → ③ 백업 확인 → 한 문항씩 넣기
@@ -227,6 +228,8 @@ export default function BankImportPage() {
           )}
         </div>
       )}
+
+      <SourceDelete />
     </div>
   );
 }
