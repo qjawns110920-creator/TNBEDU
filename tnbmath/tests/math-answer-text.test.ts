@@ -140,5 +140,6 @@ describe("고등 정답 표기(로그·Σ·소문항)", () => {
     expect(answerDisplay("a¹²")).toBe("$a^{12}$");
     expect(answerDisplay("x²")).toBe("$x^{2}$");
     expect(answerDisplay("-x²/y²")).toBe("$-\\frac{x^{2}}{y^{2}}$");
+    expect(answerDisplay("E(X\u0305)=2")).toBe("$E(\\overline{X})=2$");
   });
 });

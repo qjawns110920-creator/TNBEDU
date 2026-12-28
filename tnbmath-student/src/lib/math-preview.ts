@@ -79,5 +79,7 @@ export function answerDisplay(v: string): string {
   if (u) return `$${toLatexPreview(u[1].trim())}$${u[2]}`;
   // 위 첨자 숫자 묶음은 한꺼번에 지수로: a¹² → a^{12} (한 글자씩 바꾸면 a¹^{2}로 깨진다)
   const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-  return `$${toLatexPreview(v.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => `^(${[...m].map((c) => SUP.indexOf(c)).join("")})`))}$`;
+  // 윗줄 글자(X̅, A̅B̅: 표본평균·선분)는 \overline{…}으로 되돌린다(KaTeX가 윗줄 문자를 못 읽음)
+  const w = v.replace(/(?:[A-Za-z]\u0305)+/g, (m) => `\\overline{${m.replace(/\u0305/g, "")}}`);
+  return `$${toLatexPreview(w.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => `^(${[...m].map((c) => SUP.indexOf(c)).join("")})`))}$`;
 }
