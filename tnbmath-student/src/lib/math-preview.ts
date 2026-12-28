@@ -1,7 +1,8 @@
 // 학생이 친 답(2√3, 1/2, x^2, π …)을 수식(LaTeX)으로 바꿔 미리 보여 준다. 채점은 서버가 따로 한다.
 
 // 한 덩어리: 숫자·문자·√덩어리·괄호 묶음
-const ATOM = String.raw`(?:\d+(?:\.\d+)?|[a-zA-Zπ]|\\sqrt\{[^{}]*\}|\([^()]*\))`;
+// 한 덩어리 뒤에 지수가 붙어도 한 덩어리로 본다: x^2/y^2 → \frac{x^2}{y^2} (x^\frac{2}{y}^2로 깨지지 않게)
+const ATOM = String.raw`(?:(?:\d+(?:\.\d+)?|[a-zA-Zπ]|\\sqrt\{[^{}]*\}|\([^()]*\))(?:\^(?:\d+|[a-zA-Z]|\([^()]*\)))?)`;
 
 function unwrap(s: string): string {
   return s.startsWith("(") && s.endsWith(")") ? s.slice(1, -1) : s;

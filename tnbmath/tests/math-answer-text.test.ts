@@ -139,5 +139,6 @@ describe("고등 정답 표기(로그·Σ·소문항)", () => {
   it("두 자리 지수 a¹²", () => {
     expect(answerDisplay("a¹²")).toBe("$a^{12}$");
     expect(answerDisplay("x²")).toBe("$x^{2}$");
+    expect(answerDisplay("-x²/y²")).toBe("$-\\frac{x^{2}}{y^{2}}$");
   });
 });
